@@ -12,7 +12,7 @@ A Linux port needs a new application shell and Linux-specific services. It is no
 
 ## Current implementation
 
-The first implementation branch copies `NemoPc.Core` and its test suite from `moideici/nemo-pc` commit `b00b8f45e68ae491b1a1bcfa812325d6733f1e23` into this repository and retargets the portable core to .NET 10. The Linux app is a new Avalonia desktop shell. Its first user flow connects with an existing Nemo access token, reads the 7-day schedule and review count, starts the day's review, and opens the returned HTTPS exercise URL with `xdg-open`.
+The first implementation branch copies `NemoPc.Core` and its test suite from `moideici/nemo-pc` commit `b00b8f45e68ae491b1a1bcfa812325d6733f1e23` into this repository and retargets the portable core to .NET 10. The Linux app is a new Avalonia desktop shell. Its first user flow connects with an existing Nemo access token, reads the 7-day schedule and review count, starts the day's review or a 25-minute study session, and opens the returned HTTPS exercise URL with `xdg-open`.
 
 Linux settings are stored under `$XDG_CONFIG_HOME/nemo-linux` (or `~/.config/nemo-linux`). The access token itself is stored in Secret Service through `secret-tool`; the JSON settings file stores only a keyring entry id. The app requires an unlocked keyring to persist the token. This makes an explicit Linux security boundary instead of reusing Windows DPAPI.
 

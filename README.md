@@ -6,7 +6,7 @@ This repository starts the Linux port as a separate desktop application. The Win
 
 ## Status
 
-**Linux application foundation in progress.** The Avalonia desktop shell now reuses the platform-neutral Nemo PC core. It can connect to the Nemo service, display the weekly schedule and today's review count, and start a review in the system browser. This is an early milestone, not a complete port of Nemo PC.
+**Linux application foundation in progress.** The Avalonia desktop shell now reuses the platform-neutral Nemo PC core. It can connect to the Nemo service, display the weekly schedule and today's review count, start a review, and request a 25-minute study session in the system browser. This is an early milestone, not a complete port of Nemo PC.
 
 The Windows app's study, AI assistant, focus controls, screen lock, updater and privileged host-file integrations are not all available in this repository yet. The Linux app does not claim to make a desktop-wide lock or prevent bypassing the app.
 

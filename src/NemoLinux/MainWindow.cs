@@ -18,6 +18,7 @@ internal sealed class MainWindow : Window
     private TextBox _token = new() { PlaceholderText = "Jeton Nemo (nm_…)", PasswordChar = '●' };
     private Button _sync = new() { Content = "Actualiser le planning", IsEnabled = false };
     private Button _review = new() { Content = "Démarrer la révision du jour", IsEnabled = false };
+    private Button _startSession = new() { Content = "Démarrer une séance de 25 min", IsEnabled = false };
 
     public MainWindow()
     {
@@ -42,8 +43,10 @@ internal sealed class MainWindow : Window
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         _sync.Click += async (_, _) => await RefreshAsync();
         _review.Click += async (_, _) => await StartReviewAsync();
+        _startSession.Click += async (_, _) => await StartSessionAsync();
         actions.Children.Add(_sync);
         actions.Children.Add(_review);
+        actions.Children.Add(_startSession);
         _content.Children.Add(actions);
         _content.Children.Add(_status);
         Content = new ScrollViewer { Content = _content, Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
@@ -112,6 +115,7 @@ internal sealed class MainWindow : Window
     private async Task StartReviewAsync()
     {
         if (_config is null) return;
+        _review.IsEnabled = false;
         try
         {
             SetStatus("Préparation de la révision…");
@@ -122,6 +126,30 @@ internal sealed class MainWindow : Window
         }
         catch (NemoApiException ex) { SetStatus($"Impossible de démarrer la révision (HTTP {ex.Status}) : {ex.Message}"); }
         catch (Exception ex) { SetStatus("Impossible de démarrer la révision : " + ex.Message); }
+        finally { _review.IsEnabled = _config is not null; }
+    }
+
+    private async Task StartSessionAsync()
+    {
+        if (_config is null) return;
+        _startSession.IsEnabled = false;
+        try
+        {
+            SetStatus("Nemo prépare ta séance…");
+            var result = await WithApiAsync(api => api.StartSessionAsync(25));
+            if (string.IsNullOrWhiteSpace(result.ExerciseUrl))
+            {
+                SetStatus(result.Kind == "none"
+                    ? "Aucune séance n'est disponible pour le moment. Actualise ton planning ou réessaie plus tard."
+                    : "Le serveur n'a pas renvoyé le lien de la séance.");
+                return;
+            }
+            OpenExercise(result.ExerciseUrl);
+            SetStatus($"Séance prête ({result.Minutes} min). Elle s'ouvre dans ton navigateur.");
+        }
+        catch (NemoApiException ex) { SetStatus($"Impossible de préparer la séance (HTTP {ex.Status}) : {ex.Message}"); }
+        catch (Exception ex) { SetStatus("Impossible de préparer la séance : " + ex.Message); }
+        finally { _startSession.IsEnabled = _config is not null; }
     }
 
     private async Task<T> WithApiAsync<T>(Func<NemoApiClient, Task<T>> action)
@@ -160,6 +188,7 @@ internal sealed class MainWindow : Window
     {
         _sync.IsEnabled = connected;
         _review.IsEnabled = connected;
+        _startSession.IsEnabled = connected;
         _token.PlaceholderText = connected ? "Jeton enregistré dans le trousseau" : "Jeton Nemo (nm_…)";
     }
 

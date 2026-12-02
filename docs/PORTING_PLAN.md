@@ -1,0 +1,55 @@
+# Initial porting plan
+
+## Source assessment
+
+The current Nemo PC application is .NET 9 and consists of:
+
+- NemoPc.Core, a net9.0 library with API, scheduling, session, storage and other domain code. It is the strongest candidate for reuse.
+- NemoPc, a net9.0-windows WPF/WinForms application that uses Windows UI APIs and WebView2.
+- NemoPc.HostsHelper, a Windows-only privileged helper that edits the Windows hosts file and browser policies.
+
+A Linux port needs a new application shell and Linux-specific services. It is not a Linux build of the existing WPF executable.
+
+## Proposed architecture
+
+1. **Domain and API:** reuse or extract portable logic from NemoPc.Core; keep desktop APIs out of this layer.
+2. **Linux app:** create a Linux-capable desktop application. Avalonia is the first candidate because it supports Linux and preserves C#/.NET, but WPF controls and window-specific code still need replacement.
+3. **Platform services:** define small interfaces for autostart, notifications, credential storage, links, web content and logging. Implement the Linux side using user-level desktop conventions.
+4. **Focus behavior:** start with a reversible in-app focus session. Design website blocking as an optional component, and do not claim an unbypassable desktop lock under Wayland.
+5. **Omarchy packaging:** provide reproducible Arch packaging and user-session integration after the first functional flow exists.
+
+## Milestones
+
+### M0 — Foundation
+- Document the boundary between portable Nemo logic and Windows integrations.
+- Identify which NemoPc.Core files can be referenced or extracted without bringing in Windows-only behavior.
+- Select the UI and webview approach with a small technical spike.
+
+### M1 — First usable flow
+- Start the app and persist Linux user settings.
+- Connect to the Nemo service.
+- Show the user's schedule and start a review session.
+- Handle network errors, expiry and restart without losing session state.
+
+### M2 — Daily desktop use
+- Add notifications, user-session autostart, credential storage and logs.
+- Package for Omarchy/Arch and provide an uninstall path.
+- Verify keyboard navigation, scaling and Wayland/XWayland behavior.
+
+### M3 — Optional focus integrations
+- Evaluate browser-level blocking and any privileged service separately.
+- Require explicit setup for privileged components, minimize permissions, and make recovery/uninstall clear.
+- Keep the base study session functional without system-wide blocking.
+
+## py2x relationship
+
+[py2x](https://github.com/moideici/py2x) translates a typed subset of Python to C++20 and Kotlin. It is not the translator for the existing C# WPF Nemo application. A Linux CI job for py2x would be useful to verify its generated C++/Kotlin on Linux; the Nemo port should remain a separate .NET project.
+
+## Upstream and maintenance
+
+- Windows source: [moideici/nemo-pc](https://github.com/moideici/nemo-pc)
+- Python transpiler: [moideici/py2x](https://github.com/moideici/py2x)
+- Omarchy manual: [omarchy.org/manual](https://omarchy.org/manual/)
+- Avalonia supported platforms: [documentation](https://v11.docs.avaloniaui.net/docs/overview/supported-platforms/)
+
+Changes copied from Windows should identify the upstream revision. Preserve licensing and tests when source files are reused.

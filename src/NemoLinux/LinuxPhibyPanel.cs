@@ -41,6 +41,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private readonly Button _chooseFolder = new() { Content = "Choisir un dossier de cours" };
     private readonly Button _forgetFolder = new() { Content = "Retirer le dossier", IsEnabled = false };
     private readonly Button _save = new() { Content = "Enregistrer le fournisseur" };
+    private readonly Button _forgetKey = new() { Content = "Oublier la clé Phiby", IsVisible = false };
     private readonly Button _send = new() { Content = "Envoyer", IsEnabled = false };
     private readonly Button _reset = new() { Content = "Nouvelle conversation", IsEnabled = false };
     private LinuxPhibyAccount? _account;
@@ -118,6 +119,8 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         Children.Add(_apiKey);
         _save.Click += (_, _) => SaveSettings();
         Children.Add(_save);
+        _forgetKey.Click += (_, _) => ForgetKey();
+        Children.Add(_forgetKey);
         Children.Add(_status);
         Children.Add(new TextBlock { Text = "Conversation", FontWeight = FontWeight.SemiBold });
         Children.Add(new ScrollViewer { Content = _transcript, Height = 220 });
@@ -350,11 +353,36 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         catch (Exception ex) { _status.Text = "Impossible d'enregistrer Phiby : " + ex.Message; }
     }
 
+    private void ForgetKey()
+    {
+        try
+        {
+            _store.Clear();
+            _account = null;
+            _allowScreen.IsChecked = false;
+            _allowClipboard.IsChecked = false;
+            _allowFolder.IsChecked = false;
+            _allowNemo.IsChecked = false;
+            _allowWeb.IsChecked = false;
+            _allowWebControl.IsChecked = false;
+            UpdatePermissions();
+            UpdateWebPermissions();
+            _chat = CreateChat();
+            _transcript.Text = "";
+            _apiKey.Text = "";
+            UpdateActions();
+            _status.Text = "Clé Phiby oubliée et supprimée du trousseau Linux.";
+        }
+        catch (Exception ex) { _status.Text = "Impossible d'oublier la clé Phiby : " + ex.Message; }
+    }
+
     private void UpdateActions()
     {
         _send.IsEnabled = _account is not null && !_busy;
         _reset.IsEnabled = _account is not null && !_busy;
         _save.IsEnabled = !_busy;
+        _forgetKey.IsVisible = _account is not null;
+        _forgetKey.IsEnabled = _account is not null && !_busy;
         RenderFileLabel();
     }
 

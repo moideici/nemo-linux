@@ -17,6 +17,7 @@ This status records what has actually been implemented in the Linux repository. 
 | Study flow | Starts today's review or requests a 25-minute session, then opens the returned HTTPS URL in the default browser | API client is reused; no live session was started during development |
 | Session recovery | Keeps the last started exercise URL privately for up to two hours, offers an explicit resume action after restart, and clears it only when the server confirms completion | Linux store tests cover persistence, expiry, HTTPS validation and file permissions; live account verification remains outstanding |
 | User autostart | Optional `~/.config/autostart/nemo-linux.desktop` entry, no system service or elevated permissions | Creation/removal and desktop command escaping are covered by the Linux app tests |
+| Linux publish | Self-contained `linux-x64` publish, with a managed apphost plus Avalonia native UI libraries; no .NET runtime install required | Publish tested under Kali WSLg; GitHub CI now builds the same output |
 | CI | Linux build, portable Core tests and Linux settings tests run on GitHub Actions | Latest run: [Nemo Linux workflow](https://github.com/moideici/nemo-linux/actions) |
 
 ## Not ported yet

@@ -8,7 +8,7 @@ internal sealed class LinuxAutostartManager
 
     public LinuxAutostartManager()
         : this(GetConfigHome(), Environment.ProcessPath ?? throw new InvalidOperationException("Chemin de l'application inconnu."),
-            System.Reflection.Assembly.GetEntryAssembly()?.Location ?? "") { }
+            GetEntryAssemblyPath()) { }
 
     internal LinuxAutostartManager(string configHome, string executable, string assembly)
     {
@@ -59,5 +59,11 @@ internal sealed class LinuxAutostartManager
         return string.IsNullOrWhiteSpace(root)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config")
             : root;
+    }
+
+    private static string GetEntryAssemblyPath()
+    {
+        var name = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name;
+        return string.IsNullOrWhiteSpace(name) ? "" : Path.Combine(AppContext.BaseDirectory, name + ".dll");
     }
 }

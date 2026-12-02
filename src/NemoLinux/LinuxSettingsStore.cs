@@ -7,12 +7,14 @@ namespace NemoLinux;
 internal sealed class LinuxSettingsStore
 {
     private readonly string _path;
+    private readonly ISecretStore _secrets;
 
-    public LinuxSettingsStore()
+    public LinuxSettingsStore() : this(GetConfigHome(), new SecretToolSecretStore()) { }
+
+    internal LinuxSettingsStore(string configHome, ISecretStore secrets)
     {
-        var root = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
-        if (string.IsNullOrWhiteSpace(root)) root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
-        _path = Path.Combine(root, "nemo-linux", "settings.json");
+        _path = Path.Combine(configHome, "nemo-linux", "settings.json");
+        _secrets = secrets;
     }
 
     public AppConfig? Load()
@@ -20,7 +22,7 @@ internal sealed class LinuxSettingsStore
         if (!File.Exists(_path)) return null;
         var file = JsonSerializer.Deserialize<SettingsFile>(File.ReadAllText(_path));
         if (file is null || AppConfig.NormalizeServerUrl(file.ServerUrl) is not { } server || string.IsNullOrWhiteSpace(file.SecretId)) return null;
-        var token = SecretTool.Lookup(file.SecretId);
+        var token = _secrets.Lookup(file.SecretId);
         return new AppConfig(server, token);
     }
 
@@ -28,7 +30,7 @@ internal sealed class LinuxSettingsStore
     {
         var prior = ReadFile();
         var id = Guid.NewGuid().ToString("N");
-        SecretTool.Store(id, config.Token);
+        _secrets.Store(id, config.Token);
         var saved = false;
         try
         {
@@ -44,12 +46,12 @@ internal sealed class LinuxSettingsStore
         }
         catch
         {
-            if (!saved) SecretTool.Clear(id);
+            if (!saved) _secrets.Clear(id);
             throw;
         }
         if (!string.IsNullOrWhiteSpace(prior?.SecretId) && prior.SecretId != id)
         {
-            try { SecretTool.Clear(prior.SecretId); }
+            try { _secrets.Clear(prior.SecretId); }
             catch { /* Le nouveau jeton est déjà enregistré et utilisable. */ }
         }
     }
@@ -71,24 +73,39 @@ internal sealed class LinuxSettingsStore
     }
 
     private sealed record SettingsFile(string ServerUrl, string SecretId);
+
+    private static string GetConfigHome()
+    {
+        var root = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        return string.IsNullOrWhiteSpace(root)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config")
+            : root;
+    }
 }
 
-internal static class SecretTool
+internal interface ISecretStore
 {
-    public static void Store(string id, string value)
+    void Store(string id, string value);
+    string Lookup(string id);
+    void Clear(string id);
+}
+
+internal sealed class SecretToolSecretStore : ISecretStore
+{
+    public void Store(string id, string value)
     {
         var result = Run(["store", "--label=Nemo Linux access token", "application", "nemo-linux", "key", id], value);
         if (result.ExitCode != 0) throw Unavailable(result.Error);
     }
 
-    public static string Lookup(string id)
+    public string Lookup(string id)
     {
         var result = Run(["lookup", "application", "nemo-linux", "key", id]);
         if (result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.Output)) throw Unavailable(result.Error);
         return result.Output.TrimEnd('\r', '\n');
     }
 
-    public static void Clear(string id)
+    public void Clear(string id)
     {
         var result = Run(["clear", "application", "nemo-linux", "key", id]);
         if (result.ExitCode != 0) throw Unavailable(result.Error);

@@ -24,3 +24,5 @@ jobs:
         run: dotnet build src/NemoLinux/NemoLinux.csproj -c Release
       - name: Run portable core tests
         run: dotnet test tests/NemoPc.Tests/NemoPc.Tests.csproj -c Release --settings tests/linux.runsettings
+      - name: Test Linux settings and secret handling
+        run: dotnet test tests/NemoLinux.Tests/NemoLinux.Tests.csproj -c Release

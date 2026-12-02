@@ -14,4 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\NemoPc.Core\NemoPc.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NemoLinux.Tests" />
+  </ItemGroup>
 </Project>

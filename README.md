@@ -18,7 +18,7 @@ The Windows app's study, AI assistant, focus controls, screen lock, updater and 
 
 From the repository root, run `dotnet run --project src/NemoLinux`. On first launch, enter the HTTPS Nemo server URL and your Nemo access token. The token is stored in the Linux Secret Service keyring; the settings file contains only the server URL and a keyring entry id. If no keyring is available, Nemo reports the error and does not save the token.
 
-Run the portable upstream core tests with `dotnet test tests/NemoPc.Tests -c Release --settings tests/linux.runsettings`. The Windows-only source and packaging checks are excluded because this repository does not include the Windows UI/helper. Windows-path, Windows-updater and Windows-helper policy tests are excluded from the Linux run; Linux-specific replacements belong with the Linux integrations that implement those features.
+Run the portable upstream core tests with `dotnet test tests/NemoPc.Tests -c Release --settings tests/linux.runsettings`. Run Linux settings tests with `dotnet test tests/NemoLinux.Tests -c Release`. The Windows-only source and packaging checks are excluded because this repository does not include the Windows UI/helper. Windows-path, Windows-updater and Windows-helper policy tests are excluded from the Linux run; Linux-specific replacements belong with the Linux integrations that implement those features.
 
 Upstream source and licensing details for the reused core and tests are recorded in [the porting plan](docs/PORTING_PLAN.md).
 

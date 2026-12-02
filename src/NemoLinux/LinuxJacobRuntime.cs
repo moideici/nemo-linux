@@ -15,7 +15,7 @@ internal sealed class LinuxJacobRuntime : IDisposable
     private readonly HomeworkService _homework;
     private JacobPrefs _prefs = JacobPrefs.Default with { Rights = JacobRights.None with { Courses = true }, AutoReview = false };
     private readonly NativeJacobAssistant _assistant;
-    private readonly LinuxJacobEnvironment _environment = new();
+    private readonly LinuxPhibyEnvironment _environment = new();
 
     public JacobEngine Engine { get; }
     public event Action<string>? StatusChanged;
@@ -39,11 +39,18 @@ internal sealed class LinuxJacobRuntime : IDisposable
     }
 
     public string? ReviewFileName => _environment.Document?.Name;
+    public bool ScreenReviewAllowed => _environment.ScreenAllowed;
 
     public void SetReviewFile(string? path)
     {
         _environment.SetDocument(path);
         _prefs = _prefs with { Rights = _prefs.Rights with { OpenFile = path is not null } };
+    }
+
+    public void SetScreenReviewAllowed(bool allowed)
+    {
+        _environment.ScreenAllowed = allowed;
+        _prefs = _prefs with { Rights = _prefs.Rights with { Screen = allowed } };
     }
 
     public async Task RefreshAsync(bool force)
@@ -86,22 +93,4 @@ internal sealed class LinuxJacobRuntime : IDisposable
         public void FocusReview(string taskId) { }
     }
 
-    private sealed class LinuxJacobEnvironment : IPhibyEnvironment
-    {
-        private readonly object _gate = new();
-        private OpenDocument? _document;
-
-        public OpenDocument? Document { get { lock (_gate) return _document; } }
-        public void SetDocument(string? path)
-        {
-            lock (_gate)
-                _document = path is not null && File.Exists(path)
-                    ? new OpenDocument(Path.GetFileName(path), path, "fichier choisi dans Nemo")
-                    : null;
-        }
-        public Task<ImagePart?> CaptureScreenAsync(CancellationToken ct) => Task.FromResult<ImagePart?>(null);
-        public string? ActiveWindowTitle() => null;
-        public string? ClipboardText() => null;
-        public OpenDocument? OpenDocument() => Document;
-    }
 }

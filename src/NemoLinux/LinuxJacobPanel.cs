@@ -26,6 +26,7 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
     private readonly Button _chooseReviewFile = new() { Content = "Choisir un fichier à relire" };
     private readonly Button _clearReviewFile = new() { Content = "Oublier le fichier" };
     private readonly Button _review = new() { Content = "Faire relire par Jacob", IsEnabled = false };
+    private readonly CheckBox _allowScreenReview = new() { Content = "Autoriser une capture de l’écran pour la relecture" };
     private readonly Button _send = new() { Content = "Demander à Jacob" };
     private bool _busy;
 
@@ -34,8 +35,8 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         _runtime = new LinuxJacobRuntime(config);
         Spacing = 10;
         Children.Add(new TextBlock { Text = "Jacob · devoirs", FontSize = 20, FontWeight = FontWeight.SemiBold });
-        Children.Add(new TextBlock { Text = "Jacob lit les devoirs Nemo et garde ici leur avancement local. Il réutilise la clé Gemini ou Claude de Phiby. L’écran et les fichiers de ton ordinateur ne sont pas accessibles.", TextWrapping = TextWrapping.Wrap });
-        Children.Add(new TextBlock { Text = "Relecture : choisis explicitement un fichier. Son contenu sera envoyé au fournisseur IA configuré pour l’analyser. Tu peux retirer le fichier choisi à tout moment.", TextWrapping = TextWrapping.Wrap });
+        Children.Add(new TextBlock { Text = "Jacob lit les devoirs Nemo et garde ici leur avancement local. Il réutilise la clé Gemini ou Claude de Phiby. Il ne voit aucun fichier sans sélection explicite et ne capture pas l’écran sans ton autorisation.", TextWrapping = TextWrapping.Wrap });
+        Children.Add(new TextBlock { Text = "Relecture : choisis explicitement un fichier ou autorise une capture d’écran. Le contenu envoyé au fournisseur IA ne sera lu qu’au lancement explicite de la relecture. Tu peux retirer ces accès ensuite.", TextWrapping = TextWrapping.Wrap });
         _chooseReviewFile.Click += async (_, _) => await ChooseReviewFileAsync();
         _clearReviewFile.Click += (_, _) =>
         {
@@ -47,8 +48,15 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         {
             if (_runtime.Engine.SelectedId is { } id) await HandleAsync(new JacobCommand.Review(id));
         };
+        _allowScreenReview.Click += (_, _) =>
+        {
+            _runtime.SetScreenReviewAllowed(_allowScreenReview.IsChecked == true);
+            _status.Text = _allowScreenReview.IsChecked == true ? "Capture d’écran autorisée pour les relectures de cette session." : "Capture d’écran désactivée.";
+            Render();
+        };
         Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _chooseReviewFile, _clearReviewFile, _review } });
         Children.Add(_reviewFileLabel);
+        Children.Add(_allowScreenReview);
         var refresh = new Button { Content = "Actualiser les devoirs" };
         refresh.Click += async (_, _) => await RefreshAsync();
         Children.Add(refresh);
@@ -166,9 +174,11 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
             $"{selected.Item.Subject} — {selected.Item.Title}\nÀ rendre : {HomeworkViews.DueText(selected.Item.Due, DateOnly.FromDateTime(DateTime.Now))}\n{selected.Item.Text}\nÉtat Nemo local : {Status(selected.Status)}. {JacobEngine.LocalDoneNote}";
         _steps.Children.Clear();
         _reviewResults.Children.Clear();
-        _review.IsEnabled = selected is not null && _runtime.ReviewFileName is not null && !_busy && !engine.ReviewRunning(selected.Item.Id);
         var reviewBusy = view.Entries.Any(e => engine.ReviewRunning(e.Item.Id));
         _chooseReviewFile.IsEnabled = _clearReviewFile.IsEnabled = !reviewBusy && !_busy;
+        _allowScreenReview.IsEnabled = !reviewBusy && !_busy;
+        _allowScreenReview.IsChecked = _runtime.ScreenReviewAllowed;
+        _review.IsEnabled = selected is not null && (_runtime.ReviewFileName is not null || _runtime.ScreenReviewAllowed) && !_busy && !engine.ReviewRunning(selected.Item.Id);
         _reviewFileLabel.Text = _runtime.ReviewFileName is { } name ? $"Fichier choisi : {name}" : "Aucun fichier choisi pour la relecture.";
         if (selected is not null)
         {
@@ -182,10 +192,12 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
             }
             var review = engine.ReviewOf(selected.Item.Id);
             if (engine.ReviewRunning(selected.Item.Id))
-                _reviewResults.Children.Add(new TextBlock { Text = "Jacob relit le fichier choisi…" });
+                _reviewResults.Children.Add(new TextBlock { Text = "Jacob relit les sources autorisées…" });
             else if (review is { State: "result", Stored.Result: { } result })
             {
                 _reviewResults.Children.Add(new TextBlock { Text = $"{result.Summary(review.Stored.Resolved)} · {review.Stored.At.ToLocalTime():g}", FontWeight = FontWeight.SemiBold });
+                foreach (var source in result.Sources)
+                    _reviewResults.Children.Add(new TextBlock { Text = $"Source · {source.Label} : {source.State}{(string.IsNullOrWhiteSpace(source.Detail) ? "" : " · " + source.Detail)}", TextWrapping = TextWrapping.Wrap });
                 foreach (var criterion in result.Criteria) _reviewResults.Children.Add(new TextBlock { Text = "• " + criterion, TextWrapping = TextWrapping.Wrap });
                 for (var i = 0; i < result.Remarks.Count; i++)
                 {

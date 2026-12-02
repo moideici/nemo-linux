@@ -16,6 +16,8 @@ The first implementation branch copies `NemoPc.Core` and its test suite from `mo
 
 Linux settings are stored under `$XDG_CONFIG_HOME/nemo-linux` (or `~/.config/nemo-linux`). The access token itself is stored in Secret Service through `secret-tool`; the JSON settings file stores only a keyring entry id. The app requires an unlocked keyring to persist the token. This makes an explicit Linux security boundary instead of reusing Windows DPAPI.
 
+The app also reuses `SessionScheduler` with automatic locking disabled to show upcoming and active slots in the UI. Warned session ids are persisted in a private file under `$XDG_STATE_HOME/nemo-linux` (or `~/.local/state/nemo-linux`). An optional XDG autostart desktop entry is written under the user's config directory. There is no system service, automatic session start, or desktop-wide lock in this step.
+
 The app currently selects Avalonia's default Linux X11 backend, which runs through XWayland on Wayland sessions. Native Wayland support remains a separate validation item for Omarchy/Hyprland.
 
 These steps do not port the entire Windows product. The desktop lock and watchdog, browser/app blocking, AI assistant UI, native helper, updater, notification/tray behavior, and remaining daily-use workflows still need Linux implementations and acceptance testing on Omarchy.

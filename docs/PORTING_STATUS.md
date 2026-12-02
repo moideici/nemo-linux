@@ -9,9 +9,11 @@ This status records what has actually been implemented in the Linux repository. 
 | Shared domain/API | NemoPc.Core copied from upstream `b00b8f45e68ae491b1a1bcfa812325d6733f1e23`, retargeted to .NET 10 | Linux build and 1,552 portable upstream tests pass |
 | Desktop shell | New Avalonia window; default Linux X11 backend (XWayland on Wayland sessions) | Linux Release build passes; process starts in Kali WSLg |
 | Server connection | Enter an HTTPS server URL and Nemo access token manually | Uses NemoPc.Core API client; no live account credentials were used for this validation |
-| Credential storage | Token stored through `secret-tool` / Secret Service; settings JSON stores only the keyring item id; config file permissions are restricted | 3 Linux settings tests pass on Windows and Kali Linux |
+| Credential storage | Token stored through `secret-tool` / Secret Service; settings JSON stores only the keyring item id; config file permissions are restricted | Linux settings tests pass on Windows and Kali Linux |
 | Schedule and review summary | Reads and displays the next 7 days and today's due count | API call is implemented; requires a valid Nemo account to validate against the live service |
+| Schedule reminders | Reuses `SessionScheduler` reliability/age/pre-warning rules and displays upcoming/active slots in the app; warning IDs persist under the XDG state directory | State persistence and private file permissions are covered by Linux tests |
 | Study flow | Starts today's review or requests a 25-minute session, then opens the returned HTTPS URL in the default browser | API client is reused; no live session was started during development |
+| User autostart | Optional `~/.config/autostart/nemo-linux.desktop` entry, no system service or elevated permissions | Creation/removal and desktop command escaping are covered by the Linux app tests |
 | CI | Linux build, portable Core tests and Linux settings tests run on GitHub Actions | Latest run: [Nemo Linux workflow](https://github.com/moideici/nemo-linux/actions) |
 
 ## Not ported yet
@@ -19,12 +21,12 @@ This status records what has actually been implemented in the Linux repository. 
 | Nemo PC area | Remaining Linux work |
 | --- | --- |
 | Full onboarding and account management | Account/device authentication, token renewal, migration of existing settings, assistant account setup and full settings UI |
-| Scheduled-session runtime | Background scheduler, resume/restart state, session lifecycle and server synchronization while the app is closed |
+| Scheduled-session runtime | OS notifications, session resume/restart state, actual planned-session startup, session lifecycle and server synchronization while the app is closed |
 | Desktop lock and recovery | Replace Windows lock windows/watchdog with an explicitly user-level Linux session flow; define safe recovery and limits under Wayland |
 | Focus enforcement | Linux process/browser integrations, website blocking, permissions, opt-in and uninstall path |
 | AI assistants | Port the Phiby and Jacob interfaces, browser/web content views, device-code flow and Linux-safe file/process tools |
 | School and homework tools | EcoleDirecte account storage and sync UI, homework workflows and site integrations |
-| Desktop integration | Notifications, tray, autostart, theme/accessibility details, diagnostics and log viewer |
+| Desktop integration | Native notifications, tray, theme/accessibility details, diagnostics and log viewer |
 | Updates and distribution | Reproducible Omarchy/Arch package, install/uninstall/upgrade path, release artifacts and version notes |
 | Platform acceptance | Real Omarchy/Hyprland validation, Wayland/XWayland coverage, scaling, keyboard navigation and a full account-to-session run |
 

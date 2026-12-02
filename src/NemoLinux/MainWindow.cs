@@ -2,8 +2,10 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using NemoPc.Core.Api;
 using NemoPc.Core.Models;
+using NemoPc.Core.Scheduling;
 using NemoPc.Core.Storage;
 
 namespace NemoLinux;
@@ -11,9 +13,17 @@ namespace NemoLinux;
 internal sealed class MainWindow : Window
 {
     private readonly LinuxSettingsStore _settings = new();
+    private readonly LinuxScheduleStateStore _scheduleState = new();
+    private readonly LinuxAutostartManager _autostart = new();
     private readonly StackPanel _content = new() { Spacing = 12 };
+    private readonly Border _planHost = new();
     private readonly TextBlock _status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly TextBlock _scheduleNotice = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly DispatcherTimer _schedulerTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private AppConfig? _config;
+    private Plan? _plan;
+    private DateTimeOffset _planObtainedAt;
+    private readonly CheckBox _autostartToggle = new() { Content = "Démarrer Nemo à l'ouverture de session" };
     private TextBox _server = new() { PlaceholderText = AppConfig.DefaultServerUrl };
     private TextBox _token = new() { PlaceholderText = "Jeton Nemo (nm_…)", PasswordChar = '●' };
     private Button _sync = new() { Content = "Actualiser le planning", IsEnabled = false };
@@ -37,6 +47,10 @@ internal sealed class MainWindow : Window
         _content.Children.Add(new TextBlock { Text = "Colle le jeton de ton compte Nemo. Il sera enregistré dans le trousseau Linux, jamais dans le fichier de réglages.", TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         _content.Children.Add(_server);
         _content.Children.Add(_token);
+        _autostartToggle.IsVisible = OperatingSystem.IsLinux();
+        _autostartToggle.IsChecked = _autostart.IsEnabled;
+        _autostartToggle.Click += (_, _) => UpdateAutostart();
+        _content.Children.Add(_autostartToggle);
         var connect = new Button { Content = "Se connecter" };
         connect.Click += async (_, _) => await ConnectAsync();
         _content.Children.Add(connect);
@@ -48,6 +62,8 @@ internal sealed class MainWindow : Window
         actions.Children.Add(_review);
         actions.Children.Add(_startSession);
         _content.Children.Add(actions);
+        _content.Children.Add(_planHost);
+        _content.Children.Add(_scheduleNotice);
         _content.Children.Add(_status);
         Content = new ScrollViewer { Content = _content, Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
 
@@ -66,8 +82,11 @@ internal sealed class MainWindow : Window
         }
         Opened += async (_, _) =>
         {
+            _schedulerTimer.Start();
             if (_config is not null) await RefreshAsync();
         };
+        Closed += (_, _) => _schedulerTimer.Stop();
+        _schedulerTimer.Tick += (_, _) => EvaluateSchedule();
     }
 
     private async Task ConnectAsync()
@@ -105,7 +124,10 @@ internal sealed class MainWindow : Window
         {
             SetStatus("Chargement du planning et des révisions…");
             var (plan, review) = await WithApiAsync(async api => (await api.GetPlanAsync(7), await api.GetReviewTodayAsync()));
+            _plan = plan;
+            _planObtainedAt = DateTimeOffset.Now;
             RenderPlan(plan, review);
+            EvaluateSchedule();
             SetStatus(plan.Reliable ? "Planning synchronisé." : plan.ReliableMessage ?? "Planning reçu, mais signalé comme non fiable par le serveur.");
         }
         catch (NemoApiException ex) { SetStatus($"Erreur serveur (HTTP {ex.Status}) : {ex.Message}"); }
@@ -160,7 +182,6 @@ internal sealed class MainWindow : Window
 
     private void RenderPlan(Plan plan, ReviewSummary review)
     {
-        foreach (var child in _content.Children.OfType<Border>().Where(b => b.Name == "dynamic-plan").ToArray()) _content.Children.Remove(child);
         var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(new TextBlock { Text = "Cette semaine", FontSize = 20, FontWeight = Avalonia.Media.FontWeight.SemiBold });
         if (plan.AllSessions.Any())
@@ -170,8 +191,55 @@ internal sealed class MainWindow : Window
         }
         else panel.Children.Add(new TextBlock { Text = "Aucune séance planifiée." });
         panel.Children.Add(new TextBlock { Text = $"À revoir aujourd'hui : {review.Due} notion(s)." });
-        var box = new Border { Name = "dynamic-plan", Padding = new Thickness(16), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Avalonia.Media.Brushes.Gray, Child = panel };
-        _content.Children.Add(box);
+        _planHost.Child = new Border { Padding = new Thickness(16), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Avalonia.Media.Brushes.Gray, Child = panel };
+    }
+
+    private void EvaluateSchedule()
+    {
+        if (_plan is null) return;
+        if (!_plan.Reliable)
+        {
+            _scheduleNotice.Text = _plan.ReliableMessage ?? "Le planning est marqué non fiable par Nemo : aucun démarrage planifié ne sera proposé.";
+            return;
+        }
+
+        var now = DateTimeOffset.Now;
+        var handled = _scheduleState.Handled;
+        var warned = _scheduleState.Warned;
+        var options = new SchedulerOptions { LockEnabled = false };
+        var action = SessionScheduler.Decide(_plan, _planObtainedAt, now, handled, warned, options);
+        if (action.Kind == ActionKind.Warn && action.Session is { } upcoming)
+        {
+            _scheduleState.MarkWarned(upcoming.Id, now);
+            _scheduleNotice.Text = $"Créneau proche : {upcoming.Label ?? upcoming.Id}, à {upcoming.StartsAt.ToLocalTime():HH:mm}. Nemo Linux ne lance pas encore les séances planifiées automatiquement.";
+            return;
+        }
+        if (action.Kind == ActionKind.OfferStart && action.Session is { } active)
+        {
+            _scheduleNotice.Text = $"Créneau en cours : {active.Label ?? active.Id} jusqu'à {active.EndsAt.ToLocalTime():HH:mm}. Le démarrage et le verrouillage automatiques restent à porter.";
+            return;
+        }
+
+        var next = SessionScheduler.Next(_plan, now, handled, options);
+        _scheduleNotice.Text = next is null
+            ? "Aucun autre créneau à venir dans ce planning."
+            : $"Prochain créneau : {next.StartsAt.ToLocalTime():ddd d MMM à HH:mm} ({next.Minutes} min).";
+    }
+
+    private void UpdateAutostart()
+    {
+        try
+        {
+            _autostart.SetEnabled(_autostartToggle.IsChecked == true);
+            SetStatus(_autostartToggle.IsChecked == true
+                ? "Nemo démarrera à l'ouverture de ta session Linux."
+                : "Démarrage automatique désactivé.");
+        }
+        catch (Exception ex)
+        {
+            _autostartToggle.IsChecked = _autostart.IsEnabled;
+            SetStatus("Impossible de modifier le démarrage automatique : " + ex.Message);
+        }
     }
 
     private static void OpenExercise(string address)

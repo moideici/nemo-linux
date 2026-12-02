@@ -17,6 +17,7 @@ The Windows app's study, AI assistant, focus controls, screen lock, updater and 
 - `libsecret`'s `secret-tool` and an unlocked Secret Service keyring (for example GNOME Keyring)
 - `notify-send` for desktop reminders (optional; the in-app reminder still works without it)
 - `grim` for optional Wayland screen capture, `hyprctl` for the active-window title on Hyprland, and `wl-clipboard` (`wl-paste`) or `xclip` for clipboard access; each capability is separately opt-in and unavailable if its command is missing
+- `gtk3`, `webkit2gtk-4.1` and `libsoup3` for Phiby's optional in-app web viewer; Avalonia can use `wpewebkit` when installed instead. The browser remains disabled until the student enables Internet in Phiby. See the [official Linux WebView prerequisites](https://docs.avaloniaui.net/docs/app-development/embedding-web-content#linux).
 
 From the repository root, run `dotnet run --project src/NemoLinux`. On first launch, enter the HTTPS Nemo server URL and your Nemo access token. The token is stored in the Linux Secret Service keyring; the settings file contains only the server URL and a keyring entry id. If no keyring is available, Nemo reports the error and does not save the token. Use **Déconnecter et supprimer le jeton** to clear the saved account. Session recovery links are held with user-only permissions for at most two hours.
 

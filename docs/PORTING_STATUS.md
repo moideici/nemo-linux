@@ -10,6 +10,7 @@ This status records what has actually been implemented in the Linux repository. 
 | Desktop shell | New Avalonia window; default Linux X11 backend (XWayland on Wayland sessions) | Linux Release build passes; process starts in Kali WSLg |
 | Server connection | Enter an HTTPS server URL and Nemo access token manually | Uses NemoPc.Core API client; no live account credentials were used for this validation |
 | Credential storage | Token stored through `secret-tool` / Secret Service; settings JSON stores only the keyring item id; config file permissions are restricted | Linux settings tests pass on Windows and Kali Linux |
+| Account logout | Explicit disconnect removes the saved settings and token from Secret Service and clears the local resume record | Linux settings tests verify config and keyring removal |
 | Schedule and review summary | Reads and displays the next 7 days and today's due count | API call is implemented; requires a valid Nemo account to validate against the live service |
 | Schedule reminders | Reuses `SessionScheduler` reliability/age/pre-warning rules and displays upcoming/active slots in the app; warning IDs persist under the XDG state directory | State persistence and private file permissions are covered by Linux tests |
 | Desktop notifications | Sends an optional `notify-send` reminder for an upcoming slot; the in-app reminder remains available when desktop notifications are unavailable | Argument construction is tested; delivery depends on the user's notification daemon and `notify-send` |

@@ -53,6 +53,20 @@ public sealed class LinuxSettingsStoreTests
         Assert.Null(store.Load());
     }
 
+    [Fact]
+    public void Clear_removes_config_and_keyring_secret()
+    {
+        using var temp = new TempDirectory();
+        var secrets = new FakeSecretStore();
+        var store = new LinuxSettingsStore(temp.Path, secrets);
+        store.Save(new AppConfig(AppConfig.DefaultServerUrl, "nm_token_to_remove"));
+
+        store.Clear();
+
+        Assert.Null(store.Load());
+        Assert.Empty(secrets.Items);
+    }
+
     private sealed class FakeSecretStore : ISecretStore
     {
         public Dictionary<string, string> Items { get; } = new(StringComparer.Ordinal);

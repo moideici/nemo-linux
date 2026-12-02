@@ -34,6 +34,7 @@ internal sealed class MainWindow : Window
     private Button _startSession = new() { Content = "Démarrer une séance de 25 min", IsEnabled = false };
     private Button _resumeSession = new() { Content = "Reprendre la séance", IsVisible = false };
     private Button _checkSession = new() { Content = "Vérifier si la séance est terminée", IsVisible = false };
+    private readonly Button _disconnect;
 
     public MainWindow()
     {
@@ -59,6 +60,9 @@ internal sealed class MainWindow : Window
         var connect = new Button { Content = "Se connecter" };
         connect.Click += async (_, _) => await ConnectAsync();
         _content.Children.Add(connect);
+        _disconnect = new Button { Content = "Déconnecter et supprimer le jeton", IsVisible = false };
+        _disconnect.Click += (_, _) => Disconnect();
+        _content.Children.Add(_disconnect);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         _sync.Click += async (_, _) => await RefreshAsync();
         _review.Click += async (_, _) => await StartReviewAsync();
@@ -319,10 +323,29 @@ internal sealed class MainWindow : Window
 
     private void SetConnected(bool connected)
     {
+        _disconnect.IsVisible = connected;
         _sync.IsEnabled = connected;
         _review.IsEnabled = connected;
         _startSession.IsEnabled = connected;
         _token.PlaceholderText = connected ? "Jeton enregistré dans le trousseau" : "Jeton Nemo (nm_…)";
+    }
+
+    private void Disconnect()
+    {
+        try
+        {
+            _settings.Clear();
+            _sessions.Clear();
+            _config = null;
+            _plan = null;
+            _planHost.Child = null;
+            _scheduleNotice.Text = "";
+            _token.Text = "";
+            ShowSavedSession();
+            SetConnected(false);
+            SetStatus("Compte déconnecté et jeton supprimé du trousseau Linux.");
+        }
+        catch (Exception ex) { SetStatus("Déconnexion impossible : " + ex.Message); }
     }
 
     private void SetStatus(string message) => _status.Text = message;

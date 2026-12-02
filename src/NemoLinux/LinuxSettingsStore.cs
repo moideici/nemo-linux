@@ -56,6 +56,13 @@ internal sealed class LinuxSettingsStore
         }
     }
 
+    public void Clear()
+    {
+        var prior = ReadFile();
+        if (!string.IsNullOrWhiteSpace(prior?.SecretId)) _secrets.Clear(prior.SecretId);
+        if (File.Exists(_path)) File.Delete(_path);
+    }
+
     private SettingsFile? ReadFile()
     {
         try { return File.Exists(_path) ? JsonSerializer.Deserialize<SettingsFile>(File.ReadAllText(_path)) : null; }

@@ -16,6 +16,7 @@ internal sealed class MainWindow : Window
     private readonly LinuxScheduleStateStore _scheduleState = new();
     private readonly LinuxSessionStore _sessions = new();
     private readonly LinuxAutostartManager _autostart = new();
+    private readonly LinuxNotificationService _notifications = new();
     private readonly StackPanel _content = new() { Spacing = 12 };
     private readonly Border _planHost = new();
     private readonly StackPanel _sessionHost = new() { Spacing = 8 };
@@ -223,6 +224,7 @@ internal sealed class MainWindow : Window
         if (action.Kind == ActionKind.Warn && action.Session is { } upcoming)
         {
             _scheduleState.MarkWarned(upcoming.Id, now);
+            _notifications.Notify("Créneau Nemo proche", $"{upcoming.Label ?? "Révision"} commence à {upcoming.StartsAt.ToLocalTime():HH:mm}.");
             _scheduleNotice.Text = $"Créneau proche : {upcoming.Label ?? upcoming.Id}, à {upcoming.StartsAt.ToLocalTime():HH:mm}. Nemo Linux ne lance pas encore les séances planifiées automatiquement.";
             return;
         }

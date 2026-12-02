@@ -12,6 +12,7 @@ This status records what has actually been implemented in the Linux repository. 
 | Credential storage | Token stored through `secret-tool` / Secret Service; settings JSON stores only the keyring item id; config file permissions are restricted | Linux settings tests pass on Windows and Kali Linux |
 | Schedule and review summary | Reads and displays the next 7 days and today's due count | API call is implemented; requires a valid Nemo account to validate against the live service |
 | Schedule reminders | Reuses `SessionScheduler` reliability/age/pre-warning rules and displays upcoming/active slots in the app; warning IDs persist under the XDG state directory | State persistence and private file permissions are covered by Linux tests |
+| Desktop notifications | Sends an optional `notify-send` reminder for an upcoming slot; the in-app reminder remains available when desktop notifications are unavailable | Argument construction is tested; delivery depends on the user's notification daemon and `notify-send` |
 | Study flow | Starts today's review or requests a 25-minute session, then opens the returned HTTPS URL in the default browser | API client is reused; no live session was started during development |
 | Session recovery | Keeps the last started exercise URL privately for up to two hours, offers an explicit resume action after restart, and clears it only when the server confirms completion | Linux store tests cover persistence, expiry, HTTPS validation and file permissions; live account verification remains outstanding |
 | User autostart | Optional `~/.config/autostart/nemo-linux.desktop` entry, no system service or elevated permissions | Creation/removal and desktop command escaping are covered by the Linux app tests |
@@ -27,7 +28,7 @@ This status records what has actually been implemented in the Linux repository. 
 | Focus enforcement | Linux process/browser integrations, website blocking, permissions, opt-in and uninstall path |
 | AI assistants | Port the Phiby and Jacob interfaces, browser/web content views, device-code flow and Linux-safe file/process tools |
 | School and homework tools | EcoleDirecte account storage and sync UI, homework workflows and site integrations |
-| Desktop integration | Native notifications, tray, theme/accessibility details, diagnostics and log viewer |
+| Desktop integration | Tray, theme/accessibility details, diagnostics and log viewer |
 | Updates and distribution | Reproducible Omarchy/Arch package, install/uninstall/upgrade path, release artifacts and version notes |
 | Platform acceptance | Real Omarchy/Hyprland validation, Wayland/XWayland coverage, scaling, keyboard navigation and a full account-to-session run |
 

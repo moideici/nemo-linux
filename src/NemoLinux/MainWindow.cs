@@ -25,6 +25,7 @@ internal sealed class MainWindow : Window
     private readonly DispatcherTimer _schedulerTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private AppConfig? _config;
     private Plan? _plan;
+    private PlanSession? _offeredSession;
     private DateTimeOffset _planObtainedAt;
     private readonly CheckBox _autostartToggle = new() { Content = "Démarrer Nemo à l'ouverture de session" };
     private TextBox _server = new() { PlaceholderText = AppConfig.DefaultServerUrl };
@@ -34,6 +35,7 @@ internal sealed class MainWindow : Window
     private Button _startSession = new() { Content = "Démarrer une séance de 25 min", IsEnabled = false };
     private Button _resumeSession = new() { Content = "Reprendre la séance", IsVisible = false };
     private Button _checkSession = new() { Content = "Vérifier si la séance est terminée", IsVisible = false };
+    private readonly Button _startPlannedSession = new() { Content = "Démarrer le créneau actuel", IsVisible = false };
     private readonly Button _disconnect;
 
     public MainWindow()
@@ -72,6 +74,8 @@ internal sealed class MainWindow : Window
         actions.Children.Add(_startSession);
         _content.Children.Add(actions);
         _content.Children.Add(_planHost);
+        _startPlannedSession.Click += async (_, _) => await StartPlannedSessionAsync();
+        _content.Children.Add(_startPlannedSession);
         _resumeSession.Click += (_, _) => ResumeSession();
         _checkSession.Click += async (_, _) => await CheckSessionAsync();
         _sessionHost.Children.Add(_resumeSession);
@@ -213,6 +217,8 @@ internal sealed class MainWindow : Window
 
     private void EvaluateSchedule()
     {
+        _startPlannedSession.IsVisible = false;
+        _offeredSession = null;
         if (_plan is null) return;
         if (!_plan.Reliable)
         {
@@ -234,7 +240,14 @@ internal sealed class MainWindow : Window
         }
         if (action.Kind == ActionKind.OfferStart && action.Session is { } active)
         {
-            _scheduleNotice.Text = $"Créneau en cours : {active.Label ?? active.Id} jusqu'à {active.EndsAt.ToLocalTime():HH:mm}. Le démarrage et le verrouillage automatiques restent à porter.";
+            if (LinuxScheduledSessionPolicy.TryGetStartMinutes(active, now, out var remaining))
+            {
+                _offeredSession = active;
+                _startPlannedSession.Content = $"Démarrer ce créneau ({remaining} min)";
+                _startPlannedSession.IsVisible = true;
+                _startPlannedSession.IsEnabled = _config is not null;
+            }
+            _scheduleNotice.Text = $"Créneau en cours : {active.Label ?? active.Id} jusqu'à {active.EndsAt.ToLocalTime():HH:mm}. Le démarrage est manuel; aucun verrouillage du bureau n'est appliqué.";
             return;
         }
 
@@ -260,12 +273,13 @@ internal sealed class MainWindow : Window
         }
     }
 
-    private void SaveActiveSession(string url, int minutes, string kind)
+    private bool SaveActiveSession(string url, int minutes, string kind)
     {
         var id = NemoPc.Core.Api.SessionStatusPolicy.ExerciseIdOf(url);
-        if (id is null) return;
+        if (id is null) return false;
         _sessions.Save(new LinuxActiveSession(id, url, DateTimeOffset.Now, Math.Clamp(minutes, 1, 240), kind));
         ShowSavedSession();
+        return true;
     }
 
     private void ShowSavedSession()
@@ -324,6 +338,7 @@ internal sealed class MainWindow : Window
     private void SetConnected(bool connected)
     {
         _disconnect.IsVisible = connected;
+        _startPlannedSession.IsEnabled = connected;
         _sync.IsEnabled = connected;
         _review.IsEnabled = connected;
         _startSession.IsEnabled = connected;
@@ -340,12 +355,53 @@ internal sealed class MainWindow : Window
             _plan = null;
             _planHost.Child = null;
             _scheduleNotice.Text = "";
+            _startPlannedSession.IsVisible = false;
+            _offeredSession = null;
             _token.Text = "";
             ShowSavedSession();
             SetConnected(false);
             SetStatus("Compte déconnecté et jeton supprimé du trousseau Linux.");
         }
         catch (Exception ex) { SetStatus("Déconnexion impossible : " + ex.Message); }
+    }
+
+    private async Task StartPlannedSessionAsync()
+    {
+        var session = _offeredSession;
+        if (_config is null || session is null) return;
+        if (!LinuxScheduledSessionPolicy.TryGetStartMinutes(session, DateTimeOffset.Now, out var minutes))
+        {
+            _startPlannedSession.IsVisible = false;
+            _offeredSession = null;
+            SetStatus("Il reste moins de cinq minutes à ce créneau. Aucun nouveau parcours n'a été demandé.");
+            return;
+        }
+
+        _startPlannedSession.IsEnabled = false;
+        try
+        {
+            SetStatus($"Nemo prépare ton créneau ({minutes} min)…");
+            var result = await WithApiAsync(api => api.StartSessionAsync(minutes));
+            if (string.IsNullOrWhiteSpace(result.ExerciseUrl))
+            {
+                SetStatus(result.Kind == "none"
+                    ? "Aucune séance n'est disponible pour ce créneau. Tu peux toujours démarrer une séance libre."
+                    : "Le serveur n'a pas renvoyé le lien de la séance.");
+                return;
+            }
+
+            if (!SaveActiveSession(result.ExerciseUrl, result.Minutes, result.Kind))
+                throw new InvalidOperationException("Le lien du parcours n'a pas d'identifiant d'exercice Nemo valide.");
+            _scheduleState.MarkHandled(session.Id, DateTimeOffset.Now);
+            _offeredSession = null;
+            _startPlannedSession.IsVisible = false;
+            OpenExercise(result.ExerciseUrl);
+            SetStatus($"Créneau démarré ({result.Minutes} min). Le parcours s'ouvre dans ton navigateur.");
+            EvaluateSchedule();
+        }
+        catch (NemoApiException ex) { SetStatus($"Impossible de démarrer le créneau (HTTP {ex.Status}) : {ex.Message}"); }
+        catch (Exception ex) { SetStatus("Impossible de démarrer le créneau : " + ex.Message); }
+        finally { _startPlannedSession.IsEnabled = _config is not null; }
     }
 
     private void SetStatus(string message) => _status.Text = message;

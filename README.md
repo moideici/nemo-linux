@@ -31,3 +31,4 @@ Upstream source and licensing details for the reused core and tests are recorded
 - Validate on Omarchy and document any assumptions about Wayland, XWayland and Hyprland.
 
 See [the porting plan](docs/PORTING_PLAN.md) for the initial architecture and milestones.
+See [the porting status and final acceptance gate](docs/PORTING_STATUS.md) for implemented behavior and remaining work.

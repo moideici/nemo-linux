@@ -18,6 +18,7 @@ internal sealed class MainWindow : Window
     private readonly LinuxAutostartManager _autostart = new();
     private readonly LinuxNotificationService _notifications = new();
     private readonly StackPanel _content = new() { Spacing = 12 };
+    private readonly List<Button> _reviewListButtons = [];
     private readonly Border _planHost = new();
     private readonly StackPanel _sessionHost = new() { Spacing = 8 };
     private readonly TextBlock _status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
@@ -153,14 +154,15 @@ internal sealed class MainWindow : Window
         catch (Exception ex) { SetStatus("Synchronisation impossible : " + ex.Message); }
     }
 
-    private async Task StartReviewAsync()
+    private async Task StartReviewAsync(string? listId = null)
     {
         if (_config is null) return;
         _review.IsEnabled = false;
+        foreach (var button in _reviewListButtons) button.IsEnabled = false;
         try
         {
             SetStatus("Préparation de la révision…");
-            var result = await WithApiAsync(api => api.StartReviewAsync());
+            var result = await WithApiAsync(api => api.StartReviewAsync(listId));
             if (string.IsNullOrWhiteSpace(result.ExerciseUrl)) throw new InvalidOperationException("Le serveur n'a pas renvoyé le lien de la révision.");
             SaveActiveSession(result.ExerciseUrl, 25, "review");
             OpenExercise(result.ExerciseUrl);
@@ -168,7 +170,11 @@ internal sealed class MainWindow : Window
         }
         catch (NemoApiException ex) { SetStatus($"Impossible de démarrer la révision (HTTP {ex.Status}) : {ex.Message}"); }
         catch (Exception ex) { SetStatus("Impossible de démarrer la révision : " + ex.Message); }
-        finally { _review.IsEnabled = _config is not null; }
+        finally
+        {
+            _review.IsEnabled = _config is not null;
+            foreach (var button in _reviewListButtons) button.IsEnabled = _config is not null;
+        }
     }
 
     private async Task StartSessionAsync()
@@ -203,6 +209,7 @@ internal sealed class MainWindow : Window
 
     private void RenderPlan(Plan plan, ReviewSummary review)
     {
+        _reviewListButtons.Clear();
         var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(new TextBlock { Text = "Cette semaine", FontSize = 20, FontWeight = Avalonia.Media.FontWeight.SemiBold });
         if (plan.AllSessions.Any())
@@ -212,6 +219,17 @@ internal sealed class MainWindow : Window
         }
         else panel.Children.Add(new TextBlock { Text = "Aucune séance planifiée." });
         panel.Children.Add(new TextBlock { Text = $"À revoir aujourd'hui : {review.Due} notion(s)." });
+        if (review.Lists.Count > 0)
+        {
+            panel.Children.Add(new TextBlock { Text = "Réviser une liste précise", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) });
+            foreach (var list in review.Lists)
+            {
+                var button = new Button { Content = $"{list.Subject} · {list.Title} ({list.Due})", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+                button.Click += async (_, _) => await StartReviewAsync(list.Id);
+                _reviewListButtons.Add(button);
+                panel.Children.Add(button);
+            }
+        }
         _planHost.Child = new Border { Padding = new Thickness(16), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Avalonia.Media.Brushes.Gray, Child = panel };
     }
 
@@ -341,6 +359,7 @@ internal sealed class MainWindow : Window
         _startPlannedSession.IsEnabled = connected;
         _sync.IsEnabled = connected;
         _review.IsEnabled = connected;
+        foreach (var button in _reviewListButtons) button.IsEnabled = connected;
         _startSession.IsEnabled = connected;
         _token.PlaceholderText = connected ? "Jeton enregistré dans le trousseau" : "Jeton Nemo (nm_…)";
     }

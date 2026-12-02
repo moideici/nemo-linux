@@ -80,6 +80,13 @@ public sealed class JacobEngine
     public string? SelectedId { get { lock (_gate) return _selected; } }
     public bool ChatBusy { get { lock (_gate) return _chatBusy; } }
     public bool ReviewRunning(string id) { lock (_gate) return _live.TryGetValue(id, out var ui) && ui.State == "running"; }
+    public ReviewUi? ReviewOf(string id)
+    {
+        lock (_gate)
+            if (_live.TryGetValue(id, out var live)) return live;
+        var stored = _store.Find(id)?.Review;
+        return stored is null ? null : new ReviewUi(stored.Result is null ? stored.State : "result", stored, stored.Error);
+    }
 
     private DateOnly Today => DateOnly.FromDateTime(_now().LocalDateTime);
     private void Raise() => Changed?.Invoke();

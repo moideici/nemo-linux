@@ -13,8 +13,9 @@ internal sealed class LinuxJacobRuntime : IDisposable
     private readonly HomeworkStore _store;
     private readonly McpClient _mcp;
     private readonly HomeworkService _homework;
-    private readonly JacobPrefs _prefs = JacobPrefs.Default with { Rights = JacobRights.None with { Courses = true }, AutoReview = false };
+    private JacobPrefs _prefs = JacobPrefs.Default with { Rights = JacobRights.None with { Courses = true }, AutoReview = false };
     private readonly NativeJacobAssistant _assistant;
+    private readonly LinuxJacobEnvironment _environment = new();
 
     public JacobEngine Engine { get; }
     public event Action<string>? StatusChanged;
@@ -32,9 +33,17 @@ internal sealed class LinuxJacobRuntime : IDisposable
         _store = new HomeworkStore(Path.Combine(directory, "jacob-devoirs.json"));
         _mcp = new McpClient(_http, ChatGptConnector.McpUrl(config), PhibyPrompt.IsReadOnlyNemoTool);
         _homework = new HomeworkService(new McpHomeworkSource(_mcp), _store);
-        _assistant = new NativeJacobAssistant(BuildAttempts, () => _prefs.Rights, new LinuxPhibyEnvironment(), () => "", () => _mcp);
+        _assistant = new NativeJacobAssistant(BuildAttempts, () => _prefs.Rights, _environment, () => "", () => _mcp);
         Engine = new JacobEngine(_homework, _store, () => _assistant, () => _prefs, _ => { }, new LinuxJacobHost(),
             () => DateTimeOffset.Now, (_, _, _, _) => Task.FromResult<string?>(null));
+    }
+
+    public string? ReviewFileName => _environment.Document?.Name;
+
+    public void SetReviewFile(string? path)
+    {
+        _environment.SetDocument(path);
+        _prefs = _prefs with { Rights = _prefs.Rights with { OpenFile = path is not null } };
     }
 
     public async Task RefreshAsync(bool force)
@@ -63,7 +72,11 @@ internal sealed class LinuxJacobRuntime : IDisposable
         return [new BuildAttempt(account.Settings.Provider, account.Settings.Provider == AiProviders.ClaudeApi ? "Claude" : "Gemini", client, new ModelEffort(account.Settings.Model, "auto"))];
     }
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        Engine.CancelAll();
+        _http.Dispose();
+    }
 
     private sealed class LinuxJacobHost : IJacobHost
     {
@@ -73,11 +86,22 @@ internal sealed class LinuxJacobRuntime : IDisposable
         public void FocusReview(string taskId) { }
     }
 
-    private sealed class LinuxPhibyEnvironment : IPhibyEnvironment
+    private sealed class LinuxJacobEnvironment : IPhibyEnvironment
     {
+        private readonly object _gate = new();
+        private OpenDocument? _document;
+
+        public OpenDocument? Document { get { lock (_gate) return _document; } }
+        public void SetDocument(string? path)
+        {
+            lock (_gate)
+                _document = path is not null && File.Exists(path)
+                    ? new OpenDocument(Path.GetFileName(path), path, "fichier choisi dans Nemo")
+                    : null;
+        }
         public Task<ImagePart?> CaptureScreenAsync(CancellationToken ct) => Task.FromResult<ImagePart?>(null);
         public string? ActiveWindowTitle() => null;
         public string? ClipboardText() => null;
-        public OpenDocument? OpenDocument() => null;
+        public OpenDocument? OpenDocument() => Document;
     }
 }

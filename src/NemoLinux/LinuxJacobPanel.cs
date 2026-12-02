@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using NemoPc.Core.Homework;
 using NemoPc.Core.Storage;
@@ -14,11 +16,16 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
     private readonly StackPanel _tasks = new() { Spacing = 6 };
     private readonly StackPanel _taskActions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly StackPanel _steps = new() { Spacing = 4 };
+    private readonly StackPanel _reviewResults = new() { Spacing = 6 };
     private readonly TextBlock _detail = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _transcript = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _reviewFileLabel = new() { Text = "Aucun fichier choisi pour la relecture." };
     private readonly TextBox _question = new() { AcceptsReturn = true, MinHeight = 60, TextWrapping = TextWrapping.Wrap, PlaceholderText = "Demande un indice ou explique où tu bloques…" };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _plan = new() { Content = "Préparer un plan" };
+    private readonly Button _chooseReviewFile = new() { Content = "Choisir un fichier à relire" };
+    private readonly Button _clearReviewFile = new() { Content = "Oublier le fichier" };
+    private readonly Button _review = new() { Content = "Faire relire par Jacob", IsEnabled = false };
     private readonly Button _send = new() { Content = "Demander à Jacob" };
     private bool _busy;
 
@@ -28,6 +35,20 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         Spacing = 10;
         Children.Add(new TextBlock { Text = "Jacob · devoirs", FontSize = 20, FontWeight = FontWeight.SemiBold });
         Children.Add(new TextBlock { Text = "Jacob lit les devoirs Nemo et garde ici leur avancement local. Il réutilise la clé Gemini ou Claude de Phiby. L’écran et les fichiers de ton ordinateur ne sont pas accessibles.", TextWrapping = TextWrapping.Wrap });
+        Children.Add(new TextBlock { Text = "Relecture : choisis explicitement un fichier. Son contenu sera envoyé au fournisseur IA configuré pour l’analyser. Tu peux retirer le fichier choisi à tout moment.", TextWrapping = TextWrapping.Wrap });
+        _chooseReviewFile.Click += async (_, _) => await ChooseReviewFileAsync();
+        _clearReviewFile.Click += (_, _) =>
+        {
+            _runtime.SetReviewFile(null);
+            Render();
+            _status.Text = "Le fichier a été retiré; Jacob n’y a plus accès.";
+        };
+        _review.Click += async (_, _) =>
+        {
+            if (_runtime.Engine.SelectedId is { } id) await HandleAsync(new JacobCommand.Review(id));
+        };
+        Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _chooseReviewFile, _clearReviewFile, _review } });
+        Children.Add(_reviewFileLabel);
         var refresh = new Button { Content = "Actualiser les devoirs" };
         refresh.Click += async (_, _) => await RefreshAsync();
         Children.Add(refresh);
@@ -54,6 +75,8 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         Children.Add(_taskActions);
         Children.Add(new TextBlock { Text = "Étapes", FontWeight = FontWeight.SemiBold });
         Children.Add(_steps);
+        Children.Add(new TextBlock { Text = "Relecture", FontWeight = FontWeight.SemiBold });
+        Children.Add(_reviewResults);
         Children.Add(new ScrollViewer { Content = _transcript, Height = 180 });
         Children.Add(_question);
         actions.Children.Add(_send);
@@ -67,6 +90,37 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         _status.Text = "Lecture des devoirs depuis Nemo…";
         await _runtime.RefreshAsync(true);
         Render();
+    }
+
+    private async Task ChooseReviewFileAsync()
+    {
+        var top = TopLevel.GetTopLevel(this);
+        if (top?.StorageProvider is not { CanOpen: true } storage)
+        {
+            _status.Text = "Le sélecteur de fichiers Linux n’est pas disponible dans cette session graphique.";
+            return;
+        }
+        try
+        {
+            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Choisir le devoir à relire",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Documents pris en charge")
+                    {
+                        Patterns = ["*.txt", "*.md", "*.csv", "*.docx", "*.odt", "*.rtf", "*.pdf", "*.html", "*.htm", "*.xhtml", "*.epub", "*.ipynb"]
+                    }
+                ]
+            });
+            var path = files.FirstOrDefault()?.Path.LocalPath;
+            if (string.IsNullOrWhiteSpace(path)) return;
+            _runtime.SetReviewFile(path);
+            Render();
+            _status.Text = "Fichier choisi. Son contenu ne sera lu qu’au lancement explicite de la relecture.";
+        }
+        catch (Exception ex) { _status.Text = "Impossible de choisir le fichier : " + ex.Message; }
     }
 
     private async Task SendAsync()
@@ -111,6 +165,11 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         _detail.Text = selected is null ? "Aucun devoir affiché. Actualise la liste après avoir connecté ÉcoleDirecte dans le panneau correspondant." :
             $"{selected.Item.Subject} — {selected.Item.Title}\nÀ rendre : {HomeworkViews.DueText(selected.Item.Due, DateOnly.FromDateTime(DateTime.Now))}\n{selected.Item.Text}\nÉtat Nemo local : {Status(selected.Status)}. {JacobEngine.LocalDoneNote}";
         _steps.Children.Clear();
+        _reviewResults.Children.Clear();
+        _review.IsEnabled = selected is not null && _runtime.ReviewFileName is not null && !_busy && !engine.ReviewRunning(selected.Item.Id);
+        var reviewBusy = view.Entries.Any(e => engine.ReviewRunning(e.Item.Id));
+        _chooseReviewFile.IsEnabled = _clearReviewFile.IsEnabled = !reviewBusy && !_busy;
+        _reviewFileLabel.Text = _runtime.ReviewFileName is { } name ? $"Fichier choisi : {name}" : "Aucun fichier choisi pour la relecture.";
         if (selected is not null)
         {
             for (var i = 0; i < selected.State.Steps.Count; i++)
@@ -121,6 +180,38 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
                 button.Click += async (_, _) => await HandleAsync(new JacobCommand.StepToggle(selected.Item.Id, index));
                 _steps.Children.Add(button);
             }
+            var review = engine.ReviewOf(selected.Item.Id);
+            if (engine.ReviewRunning(selected.Item.Id))
+                _reviewResults.Children.Add(new TextBlock { Text = "Jacob relit le fichier choisi…" });
+            else if (review is { State: "result", Stored.Result: { } result })
+            {
+                _reviewResults.Children.Add(new TextBlock { Text = $"{result.Summary(review.Stored.Resolved)} · {review.Stored.At.ToLocalTime():g}", FontWeight = FontWeight.SemiBold });
+                foreach (var criterion in result.Criteria) _reviewResults.Children.Add(new TextBlock { Text = "• " + criterion, TextWrapping = TextWrapping.Wrap });
+                for (var i = 0; i < result.Remarks.Count; i++)
+                {
+                    var index = i;
+                    var remark = result.Remarks[i];
+                    var kind = remark.Kind switch { RemarkKind.Fix => "À corriger", RemarkKind.Improve => "À améliorer", _ => "Réussi" };
+                    var resolved = review.Stored.Resolved.Contains(i);
+                    var box = new StackPanel { Spacing = 2 };
+                    box.Children.Add(new TextBlock { Text = $"{kind} · {remark.Where}{(remark.Uncertain ? " · incertain" : "")}{(resolved ? " · indiqué comme corrigé" : "")}", FontWeight = FontWeight.SemiBold });
+                    if (!string.IsNullOrWhiteSpace(remark.Quote)) box.Children.Add(new TextBlock { Text = "« " + remark.Quote + " »", TextWrapping = TextWrapping.Wrap });
+                    box.Children.Add(new TextBlock { Text = remark.Why, TextWrapping = TextWrapping.Wrap });
+                    if (!string.IsNullOrWhiteSpace(remark.Hint)) box.Children.Add(new TextBlock { Text = "Piste : " + remark.Hint, TextWrapping = TextWrapping.Wrap });
+                    if (remark.Kind != RemarkKind.Good)
+                    {
+                        var toggle = new CheckBox { Content = "J’ai corrigé", IsChecked = resolved };
+                        toggle.PropertyChanged += async (_, change) =>
+                        {
+                            if (change.Property == ToggleButton.IsCheckedProperty)
+                                await HandleAsync(new JacobCommand.Resolve(selected.Item.Id, index, toggle.IsChecked == true));
+                        };
+                        box.Children.Add(toggle);
+                    }
+                    _reviewResults.Children.Add(new Border { Padding = new Thickness(8), BorderThickness = new Thickness(1), BorderBrush = Brushes.Gray, Child = box });
+                }
+            }
+            else if (review is { Message: { Length: > 0 } message }) _reviewResults.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
         }
         _transcript.Text = string.Join("\n\n", engine.ChatOf(engine.SelectedId ?? "").Select(m => $"{(m.Me ? "Toi" : m.Tag ?? "Jacob")} : {m.Text}"));
         _status.Text = view.Error ?? (view.ReadAt is { } at ? $"Liste lue à {at.ToLocalTime():HH:mm}." : "Aucune liste en cache. Actualise après avoir configuré ÉcoleDirecte.");

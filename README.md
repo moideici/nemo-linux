@@ -6,7 +6,7 @@ This repository starts the Linux port as a separate desktop application. The Win
 
 ## Status
 
-**Linux application port in progress.** The Avalonia desktop shell now reuses the platform-neutral Nemo PC core. In addition to study planning and review flows, it can connect to ÉcoleDirecte from the user's PC, read schedule/homework/grades, send that snapshot to the configured Nemo server, and forget the account and synced data. ÉcoleDirecte credentials and Phiby API keys stay in Linux Secret Service. Phiby has a text-only tutoring chat. Jacob has an initial homework panel for Nemo homework, local progress and planning/chat through the configured Gemini or Claude API key. Live account verification and broader feature parity remain in progress.
+**Linux application port in progress.** The Avalonia desktop shell now reuses the platform-neutral Nemo PC core. In addition to study planning and review flows, it can connect to ÉcoleDirecte from the user's PC, read schedule/homework/grades, send that snapshot to the configured Nemo server, and forget the account and synced data. ÉcoleDirecte credentials and Phiby API keys stay in Linux Secret Service. Phiby has a text-only tutoring chat. Jacob has an initial homework panel for Nemo homework, local progress, planning/chat, and explicit file-based review through the configured Gemini or Claude API key. Live account verification and broader feature parity remain in progress.
 
 The Windows app's study, AI assistant, focus controls, screen lock, updater and privileged host-file integrations are not all available in this repository yet. The Linux app does not claim to make a desktop-wide lock or prevent bypassing the app.
 

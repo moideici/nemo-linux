@@ -14,9 +14,11 @@ internal sealed class MainWindow : Window
 {
     private readonly LinuxSettingsStore _settings = new();
     private readonly LinuxScheduleStateStore _scheduleState = new();
+    private readonly LinuxSessionStore _sessions = new();
     private readonly LinuxAutostartManager _autostart = new();
     private readonly StackPanel _content = new() { Spacing = 12 };
     private readonly Border _planHost = new();
+    private readonly StackPanel _sessionHost = new() { Spacing = 8 };
     private readonly TextBlock _status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly TextBlock _scheduleNotice = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly DispatcherTimer _schedulerTimer = new() { Interval = TimeSpan.FromSeconds(30) };
@@ -29,6 +31,8 @@ internal sealed class MainWindow : Window
     private Button _sync = new() { Content = "Actualiser le planning", IsEnabled = false };
     private Button _review = new() { Content = "Démarrer la révision du jour", IsEnabled = false };
     private Button _startSession = new() { Content = "Démarrer une séance de 25 min", IsEnabled = false };
+    private Button _resumeSession = new() { Content = "Reprendre la séance", IsVisible = false };
+    private Button _checkSession = new() { Content = "Vérifier si la séance est terminée", IsVisible = false };
 
     public MainWindow()
     {
@@ -63,6 +67,11 @@ internal sealed class MainWindow : Window
         actions.Children.Add(_startSession);
         _content.Children.Add(actions);
         _content.Children.Add(_planHost);
+        _resumeSession.Click += (_, _) => ResumeSession();
+        _checkSession.Click += async (_, _) => await CheckSessionAsync();
+        _sessionHost.Children.Add(_resumeSession);
+        _sessionHost.Children.Add(_checkSession);
+        _content.Children.Add(_sessionHost);
         _content.Children.Add(_scheduleNotice);
         _content.Children.Add(_status);
         Content = new ScrollViewer { Content = _content, Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
@@ -83,6 +92,7 @@ internal sealed class MainWindow : Window
         Opened += async (_, _) =>
         {
             _schedulerTimer.Start();
+            ShowSavedSession();
             if (_config is not null) await RefreshAsync();
         };
         Closed += (_, _) => _schedulerTimer.Stop();
@@ -143,6 +153,7 @@ internal sealed class MainWindow : Window
             SetStatus("Préparation de la révision…");
             var result = await WithApiAsync(api => api.StartReviewAsync());
             if (string.IsNullOrWhiteSpace(result.ExerciseUrl)) throw new InvalidOperationException("Le serveur n'a pas renvoyé le lien de la révision.");
+            SaveActiveSession(result.ExerciseUrl, 25, "review");
             OpenExercise(result.ExerciseUrl);
             SetStatus($"Révision prête ({result.Questions} questions). Elle s'ouvre dans ton navigateur.");
         }
@@ -166,6 +177,7 @@ internal sealed class MainWindow : Window
                     : "Le serveur n'a pas renvoyé le lien de la séance.");
                 return;
             }
+            SaveActiveSession(result.ExerciseUrl, result.Minutes, result.Kind);
             OpenExercise(result.ExerciseUrl);
             SetStatus($"Séance prête ({result.Minutes} min). Elle s'ouvre dans ton navigateur.");
         }
@@ -240,6 +252,57 @@ internal sealed class MainWindow : Window
             _autostartToggle.IsChecked = _autostart.IsEnabled;
             SetStatus("Impossible de modifier le démarrage automatique : " + ex.Message);
         }
+    }
+
+    private void SaveActiveSession(string url, int minutes, string kind)
+    {
+        var id = NemoPc.Core.Api.SessionStatusPolicy.ExerciseIdOf(url);
+        if (id is null) return;
+        _sessions.Save(new LinuxActiveSession(id, url, DateTimeOffset.Now, Math.Clamp(minutes, 1, 240), kind));
+        ShowSavedSession();
+    }
+
+    private void ShowSavedSession()
+    {
+        var session = _sessions.Load(DateTimeOffset.Now);
+        var visible = session is not null;
+        _resumeSession.IsVisible = visible;
+        _checkSession.IsVisible = visible;
+        if (session is not null)
+            _resumeSession.Content = $"Reprendre la séance ({session.Kind}, commencée à {session.StartedAt.ToLocalTime():HH:mm})";
+    }
+
+    private void ResumeSession()
+    {
+        var session = _sessions.Load(DateTimeOffset.Now);
+        if (session is null) { ShowSavedSession(); return; }
+        try
+        {
+            OpenExercise(session.ExerciseUrl);
+            SetStatus("Séance rouverte dans le navigateur. Nemo gardera sa reprise jusqu'à confirmation de fin par le serveur.");
+        }
+        catch (Exception ex) { SetStatus("Impossible de reprendre la séance : " + ex.Message); }
+    }
+
+    private async Task CheckSessionAsync()
+    {
+        var session = _sessions.Load(DateTimeOffset.Now);
+        if (session is null || _config is null) { ShowSavedSession(); return; }
+        _checkSession.IsEnabled = false;
+        try
+        {
+            var status = await WithApiAsync(api => api.GetSessionStatusAsync(session.ExerciseId));
+            if (status.Confirmed == true && status.Completed == true && status.ExerciseId == session.ExerciseId)
+            {
+                _sessions.Clear();
+                SetStatus("Le serveur confirme la fin de la séance. La reprise a été effacée.");
+                ShowSavedSession();
+            }
+            else SetStatus("Le serveur ne confirme pas encore la fin. Tu peux reprendre la séance ou vérifier à nouveau plus tard.");
+        }
+        catch (NemoApiException ex) { SetStatus($"Vérification impossible (HTTP {ex.Status}). La reprise est conservée."); }
+        catch (Exception ex) { SetStatus("Vérification impossible : " + ex.Message + " La reprise est conservée."); }
+        finally { _checkSession.IsEnabled = true; }
     }
 
     private static void OpenExercise(string address)

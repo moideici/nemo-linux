@@ -19,9 +19,13 @@ internal sealed class LinuxScheduleStateStore
 
     public IReadOnlySet<string> Handled { get { lock (_gate) return _state.Handled.Keys.ToHashSet(StringComparer.Ordinal); } }
     public IReadOnlySet<string> Warned { get { lock (_gate) return _state.Warned.Keys.ToHashSet(StringComparer.Ordinal); } }
+    public IReadOnlySet<string> AutomaticAttempted { get { lock (_gate) return _state.AutomaticAttempted.Keys.ToHashSet(StringComparer.Ordinal); } }
+    public bool AutoStartPlannedSessions { get { lock (_gate) return _state.AutoStartPlannedSessions; } }
 
     public void MarkHandled(string id, DateTimeOffset now) => Mutate(state => state.Handled[id] = now, now);
     public void MarkWarned(string id, DateTimeOffset now) => Mutate(state => state.Warned[id] = now, now);
+    public void MarkAutomaticAttempted(string id, DateTimeOffset now) => Mutate(state => state.AutomaticAttempted[id] = now, now);
+    public void SetAutoStartPlannedSessions(bool enabled, DateTimeOffset now) => Mutate(state => state.AutoStartPlannedSessions = enabled, now);
 
     private void Mutate(Action<State> change, DateTimeOffset now)
     {
@@ -60,7 +64,7 @@ internal sealed class LinuxScheduleStateStore
 
     private static void Prune(State state, DateTimeOffset now)
     {
-        foreach (var values in new[] { state.Handled, state.Warned })
+        foreach (var values in new[] { state.Handled, state.Warned, state.AutomaticAttempted })
             foreach (var id in values.Where(item => now - item.Value > Retention).Select(item => item.Key).ToArray())
                 values.Remove(id);
     }
@@ -82,5 +86,7 @@ internal sealed class LinuxScheduleStateStore
     {
         public Dictionary<string, DateTimeOffset> Handled { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, DateTimeOffset> Warned { get; set; } = new(StringComparer.Ordinal);
+        public Dictionary<string, DateTimeOffset> AutomaticAttempted { get; set; } = new(StringComparer.Ordinal);
+        public bool AutoStartPlannedSessions { get; set; }
     }
 }

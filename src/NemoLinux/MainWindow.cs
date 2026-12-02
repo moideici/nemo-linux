@@ -34,6 +34,7 @@ internal sealed class MainWindow : Window
     private LinuxJacobPanel? _jacobPanel;
     private PlanSession? _offeredSession;
     private DateTimeOffset _planObtainedAt;
+    private bool _startingPlannedSession;
     private readonly CheckBox _autostartToggle = new() { Content = "Démarrer Nemo à l'ouverture de session" };
     private TextBox _server = new() { PlaceholderText = AppConfig.DefaultServerUrl };
     private TextBox _token = new() { PlaceholderText = "Jeton Nemo (nm_…)", PasswordChar = '●' };
@@ -43,6 +44,7 @@ internal sealed class MainWindow : Window
     private Button _resumeSession = new() { Content = "Reprendre la séance", IsVisible = false };
     private Button _checkSession = new() { Content = "Vérifier si la séance est terminée", IsVisible = false };
     private readonly Button _startPlannedSession = new() { Content = "Démarrer le créneau actuel", IsVisible = false };
+    private readonly CheckBox _autoStartPlannedSessions = new() { Content = "Démarrer automatiquement les créneaux Nemo (sans verrouiller Linux)" };
     private readonly Button _disconnect;
 
     public MainWindow()
@@ -82,6 +84,13 @@ internal sealed class MainWindow : Window
         _content.Children.Add(actions);
         _content.Children.Add(_planHost);
         _startPlannedSession.Click += async (_, _) => await StartPlannedSessionAsync();
+        _autoStartPlannedSessions.IsChecked = _scheduleState.AutoStartPlannedSessions;
+        _autoStartPlannedSessions.Click += (_, _) =>
+        {
+            _scheduleState.SetAutoStartPlannedSessions(_autoStartPlannedSessions.IsChecked == true, DateTimeOffset.Now);
+            EvaluateSchedule();
+        };
+        _content.Children.Add(_autoStartPlannedSessions);
         _content.Children.Add(_startPlannedSession);
         _resumeSession.Click += (_, _) => ResumeSession();
         _checkSession.Click += async (_, _) => await CheckSessionAsync();
@@ -282,17 +291,24 @@ internal sealed class MainWindow : Window
         {
             _scheduleState.MarkWarned(upcoming.Id, now);
             _notifications.Notify("Créneau Nemo proche", $"{upcoming.Label ?? "Révision"} commence à {upcoming.StartsAt.ToLocalTime():HH:mm}.");
-            _scheduleNotice.Text = $"Créneau proche : {upcoming.Label ?? upcoming.Id}, à {upcoming.StartsAt.ToLocalTime():HH:mm}. Nemo Linux ne lance pas encore les séances planifiées automatiquement.";
+            _scheduleNotice.Text = $"Créneau proche : {upcoming.Label ?? upcoming.Id}, à {upcoming.StartsAt.ToLocalTime():HH:mm}.";
             return;
         }
         if (action.Kind == ActionKind.OfferStart && action.Session is { } active)
         {
+            if (LinuxScheduledSessionPolicy.ShouldStartAutomatically(active, now, _scheduleState.AutoStartPlannedSessions, _scheduleState.AutomaticAttempted) && !_startingPlannedSession)
+            {
+                _offeredSession = active;
+                _scheduleState.MarkAutomaticAttempted(active.Id, now);
+                _ = StartPlannedSessionAsync(automatic: true);
+                return;
+            }
             if (LinuxScheduledSessionPolicy.TryGetStartMinutes(active, now, out var remaining))
             {
                 _offeredSession = active;
                 _startPlannedSession.Content = $"Démarrer ce créneau ({remaining} min)";
                 _startPlannedSession.IsVisible = true;
-                _startPlannedSession.IsEnabled = _config is not null;
+                _startPlannedSession.IsEnabled = _config is not null && !_startingPlannedSession;
             }
             _scheduleNotice.Text = $"Créneau en cours : {active.Label ?? active.Id} jusqu'à {active.EndsAt.ToLocalTime():HH:mm}. Le démarrage est manuel; aucun verrouillage du bureau n'est appliqué.";
             return;
@@ -461,14 +477,17 @@ internal sealed class MainWindow : Window
         catch (Exception ex) { SetStatus("Déconnexion impossible : " + ex.Message); }
     }
 
-    private async Task StartPlannedSessionAsync()
+    private async Task StartPlannedSessionAsync(bool automatic = false)
     {
         var session = _offeredSession;
-        if (_config is null || session is null) return;
+        if (_config is null || session is null || _startingPlannedSession) return;
+        _startingPlannedSession = true;
+        _startPlannedSession.IsEnabled = false;
         if (!LinuxScheduledSessionPolicy.TryGetStartMinutes(session, DateTimeOffset.Now, out var minutes))
         {
             _startPlannedSession.IsVisible = false;
             _offeredSession = null;
+            _startingPlannedSession = false;
             SetStatus("Il reste moins de cinq minutes à ce créneau. Aucun nouveau parcours n'a été demandé.");
             return;
         }
@@ -476,7 +495,7 @@ internal sealed class MainWindow : Window
         _startPlannedSession.IsEnabled = false;
         try
         {
-            SetStatus($"Nemo prépare ton créneau ({minutes} min)…");
+            SetStatus(automatic ? $"Nemo démarre automatiquement ton créneau ({minutes} min)…" : $"Nemo prépare ton créneau ({minutes} min)…");
             var result = await WithApiAsync(api => api.StartSessionAsync(minutes));
             if (string.IsNullOrWhiteSpace(result.ExerciseUrl))
             {
@@ -497,7 +516,12 @@ internal sealed class MainWindow : Window
         }
         catch (NemoApiException ex) { SetStatus($"Impossible de démarrer le créneau (HTTP {ex.Status}) : {ex.Message}"); }
         catch (Exception ex) { SetStatus("Impossible de démarrer le créneau : " + ex.Message); }
-        finally { _startPlannedSession.IsEnabled = _config is not null; }
+        finally
+        {
+            _startingPlannedSession = false;
+            _startPlannedSession.IsEnabled = _config is not null;
+            EvaluateSchedule();
+        }
     }
 
     private void SetStatus(string message) => _status.Text = message;

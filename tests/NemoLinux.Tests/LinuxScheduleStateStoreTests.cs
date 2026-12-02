@@ -20,6 +20,22 @@ public sealed class LinuxScheduleStateStoreTests
     }
 
     [Fact]
+    public void Automatic_start_is_opt_in_and_attempts_survive_restart()
+    {
+        using var temp = new TempDirectory();
+        var now = DateTimeOffset.UtcNow;
+        var first = new LinuxScheduleStateStore(temp.Path);
+
+        Assert.False(first.AutoStartPlannedSessions);
+        first.SetAutoStartPlannedSessions(true, now);
+        first.MarkAutomaticAttempted("slot-a", now);
+
+        var restored = new LinuxScheduleStateStore(temp.Path);
+        Assert.True(restored.AutoStartPlannedSessions);
+        Assert.Contains("slot-a", restored.AutomaticAttempted);
+    }
+
+    [Fact]
     public void Old_session_ids_are_pruned_and_state_file_is_private()
     {
         using var temp = new TempDirectory();

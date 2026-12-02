@@ -33,6 +33,17 @@ public sealed class LinuxScheduledSessionPolicyTests
         Assert.False(LinuxScheduledSessionPolicy.TryGetStartMinutes(session, now, out _));
     }
 
+    [Fact]
+    public void Automatic_start_requires_opt_in_and_runs_only_once_per_slot()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var session = CreateSession(now.AddMinutes(-1), now.AddMinutes(20), 25);
+
+        Assert.False(LinuxScheduledSessionPolicy.ShouldStartAutomatically(session, now, enabled: false, attempted: new HashSet<string>()));
+        Assert.True(LinuxScheduledSessionPolicy.ShouldStartAutomatically(session, now, enabled: true, attempted: new HashSet<string>()));
+        Assert.False(LinuxScheduledSessionPolicy.ShouldStartAutomatically(session, now, enabled: true, attempted: new HashSet<string> { session.Id }));
+    }
+
     private static PlanSession CreateSession(DateTimeOffset start, DateTimeOffset end, int minutes) => new()
     {
         Id = "slot-1",

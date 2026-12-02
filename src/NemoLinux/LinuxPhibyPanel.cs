@@ -49,6 +49,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private readonly LinuxPhibyEnvironment _environment = new();
     private string? _courseFolder;
     private bool _busy;
+    private bool _browserAttached;
     private McpClient? _nemoMcp;
     private PhibyWebTools _webTools = null!;
 
@@ -105,7 +106,6 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         _browser.IsEnabled = () => _allowWeb.IsChecked == true;
         _browser.LocationChanged += url => Dispatcher.UIThread.Post(() => _webAddress.Text = url);
         _browser.View.Height = 360;
-        _browserPanel.Children.Add(_browser.View);
         Children.Add(_browserPanel);
         _allowWeb.Click += (_, _) => UpdateWebPermissions();
         _allowWebControl.Click += (_, _) => UpdateWebPermissions();
@@ -176,6 +176,11 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         }
         _allowWebControl.IsEnabled = _allowWeb.IsChecked == true;
         _browserPanel.IsVisible = _allowWeb.IsChecked == true;
+        if (_allowWeb.IsChecked == true && !_browserAttached)
+        {
+            _browserPanel.Children.Add(_browser.View);
+            _browserAttached = true;
+        }
         if (_allowWeb.IsChecked != true)
         {
             _browser.Stop();

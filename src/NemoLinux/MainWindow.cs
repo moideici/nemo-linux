@@ -19,6 +19,7 @@ internal sealed class MainWindow : Window
     private readonly LinuxNotificationService _notifications = new();
     private readonly StackPanel _content = new() { Spacing = 12 };
     private readonly StackPanel _ecoleDirecteHost = new() { Spacing = 10 };
+    private readonly StackPanel _jacobHost = new() { Spacing = 10 };
     private readonly LinuxPhibyPanel _phibyPanel = new();
     private readonly List<Button> _reviewListButtons = [];
     private readonly Border _planHost = new();
@@ -30,6 +31,7 @@ internal sealed class MainWindow : Window
     private Plan? _plan;
     private LinuxEcoleDirecteRuntime? _ecoleDirecteRuntime;
     private LinuxEcoleDirectePanel? _ecoleDirectePanel;
+    private LinuxJacobPanel? _jacobPanel;
     private PlanSession? _offeredSession;
     private DateTimeOffset _planObtainedAt;
     private readonly CheckBox _autostartToggle = new() { Content = "Démarrer Nemo à l'ouverture de session" };
@@ -96,6 +98,7 @@ internal sealed class MainWindow : Window
             Child = _phibyPanel
         });
         _content.Children.Add(_ecoleDirecteHost);
+        _content.Children.Add(_jacobHost);
         _content.Children.Add(_status);
         Content = new ScrollViewer { Content = _content, Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
 
@@ -124,6 +127,7 @@ internal sealed class MainWindow : Window
             _ecoleDirectePanel?.Dispose();
             _ecoleDirecteRuntime?.Dispose();
             _phibyPanel.Dispose();
+            _jacobPanel?.Dispose();
         };
         _schedulerTimer.Tick += async (_, _) =>
         {
@@ -397,6 +401,9 @@ internal sealed class MainWindow : Window
         _ecoleDirecteHost.Children.Clear();
         _ecoleDirecteRuntime?.Dispose();
         _ecoleDirecteRuntime = null;
+        _jacobPanel?.Dispose();
+        _jacobPanel = null;
+        _jacobHost.Children.Clear();
         if (!connected || _config is null) return;
         try
         {
@@ -414,6 +421,22 @@ internal sealed class MainWindow : Window
         catch (Exception ex)
         {
             _ecoleDirecteHost.Children.Add(new TextBlock { Text = "ÉcoleDirecte indisponible : " + ex.Message, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        }
+        try
+        {
+            _jacobPanel = new LinuxJacobPanel(_config);
+            _jacobHost.Children.Add(new Border
+            {
+                Padding = new Thickness(16),
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(1),
+                BorderBrush = Avalonia.Media.Brushes.Gray,
+                Child = _jacobPanel
+            });
+        }
+        catch (Exception ex)
+        {
+            _jacobHost.Children.Add(new TextBlock { Text = "Jacob indisponible : " + ex.Message, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         }
     }
 

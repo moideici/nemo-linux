@@ -16,4 +16,14 @@ public sealed class LinuxNotificationServiceTests
         Assert.Equal(["--app-name=Nemo Linux", "--urgency=normal", title, body], start.ArgumentList);
         Assert.False(start.UseShellExecute);
     }
+
+    [Fact]
+    public void Action_notification_quotes_label_as_one_argument_and_captures_action_id()
+    {
+        var start = LinuxNotificationService.CreateActionStartInfo("Titre", "Corps", "Ouvrir la relecture");
+
+        Assert.Equal("--action=open=Ouvrir la relecture", start.ArgumentList[^1]);
+        Assert.True(start.RedirectStandardOutput);
+        Assert.False(start.UseShellExecute);
+    }
 }

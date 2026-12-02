@@ -119,6 +119,11 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         _runtime.Engine.Changed += Render;
         _runtime.Engine.ChatChanged += _ => Dispatcher.UIThread.Post(Render);
         _runtime.StatusChanged += value => Dispatcher.UIThread.Post(() => _status.Text = value);
+        _runtime.ReviewFocusRequested += id => Dispatcher.UIThread.Post(async () =>
+        {
+            await HandleAsync(new JacobCommand.Select(id));
+            _status.Text = "Relecture prête : résultat affiché pour ce devoir.";
+        });
     }
 
     private async Task RefreshAsync()

@@ -261,9 +261,19 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             var choice = new ModelEffort(_account.Settings.Model, "auto");
             await _chat.AskAsync(client, choice, system, text, evt =>
             {
-                if (evt is not AgentText delta) return;
-                answer.Append(delta.Text);
-                Dispatcher.UIThread.Post(() => _transcript.Text = _transcript.Text + delta.Text);
+                switch (evt)
+                {
+                    case AgentText delta:
+                        answer.Append(delta.Text);
+                        Dispatcher.UIThread.Post(() => _transcript.Text = _transcript.Text + delta.Text);
+                        break;
+                    case AgentToolStarted started:
+                        Dispatcher.UIThread.Post(() => _status.Text = "Phiby consulte " + ToolLabel(started.Name) + "…");
+                        break;
+                    case AgentToolFinished { Ok: false } failed:
+                        Dispatcher.UIThread.Post(() => _status.Text = "Phiby n’a pas pu lire " + ToolLabel(failed.Name) + ".");
+                        break;
+                }
             }, cts.Token);
             _status.Text = "Réponse terminée.";
         }
@@ -286,6 +296,16 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         _transcript.Text = "";
         _status.Text = "Nouvelle conversation.";
     }
+
+    private static string ToolLabel(string name) => name switch
+    {
+        "capture_ecran" => "l’écran",
+        "fenetre_active" => "la fenêtre active",
+        "presse_papiers" => "le presse-papiers",
+        "lire_fichier_ouvert" => "le document choisi",
+        "lister_dossier" or "chercher_dans_dossier" or "lire_fichier" => "le dossier de cours autorisé",
+        _ => "une source locale autorisée"
+    };
 
     public void Dispose() => _http.Dispose();
 }

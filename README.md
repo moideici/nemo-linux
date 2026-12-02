@@ -6,7 +6,7 @@ This repository starts the Linux port as a separate desktop application. The Win
 
 ## Status
 
-**Linux application port in progress.** The Avalonia desktop shell now reuses the platform-neutral Nemo PC core. It can connect to the Nemo service, display the weekly schedule and today's review count, start a review or a specific due list, show in-app and best-effort desktop notices for upcoming slots, manually start a current planned slot within its remaining time, request a 25-minute study session in the system browser, resume the latest session after restart, disconnect and remove its keyring token, and optionally add a user-level XDG autostart entry. This is not a complete port of Nemo PC.
+**Linux application port in progress.** The Avalonia desktop shell now reuses the platform-neutral Nemo PC core. In addition to study planning and review flows, it can connect to EcoleDirecte from the user's PC, read schedule/homework/grades, send that snapshot to the configured Nemo server, and forget the account and synced data. EcoleDirecte credentials stay encrypted locally with a key stored in Linux Secret Service. Phiby and Jacob are not ported yet.
 
 The Windows app's study, AI assistant, focus controls, screen lock, updater and privileged host-file integrations are not all available in this repository yet. The Linux app does not claim to make a desktop-wide lock or prevent bypassing the app.
 

@@ -18,6 +18,7 @@ internal sealed class MainWindow : Window
     private readonly LinuxAutostartManager _autostart = new();
     private readonly LinuxNotificationService _notifications = new();
     private readonly StackPanel _content = new() { Spacing = 12 };
+    private readonly StackPanel _ecoleDirecteHost = new() { Spacing = 10 };
     private readonly List<Button> _reviewListButtons = [];
     private readonly Border _planHost = new();
     private readonly StackPanel _sessionHost = new() { Spacing = 8 };
@@ -26,6 +27,8 @@ internal sealed class MainWindow : Window
     private readonly DispatcherTimer _schedulerTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private AppConfig? _config;
     private Plan? _plan;
+    private LinuxEcoleDirecteRuntime? _ecoleDirecteRuntime;
+    private LinuxEcoleDirectePanel? _ecoleDirectePanel;
     private PlanSession? _offeredSession;
     private DateTimeOffset _planObtainedAt;
     private readonly CheckBox _autostartToggle = new() { Content = "Démarrer Nemo à l'ouverture de session" };
@@ -83,6 +86,7 @@ internal sealed class MainWindow : Window
         _sessionHost.Children.Add(_checkSession);
         _content.Children.Add(_sessionHost);
         _content.Children.Add(_scheduleNotice);
+        _content.Children.Add(_ecoleDirecteHost);
         _content.Children.Add(_status);
         Content = new ScrollViewer { Content = _content, Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
 
@@ -105,8 +109,19 @@ internal sealed class MainWindow : Window
             ShowSavedSession();
             if (_config is not null) await RefreshAsync();
         };
-        Closed += (_, _) => _schedulerTimer.Stop();
-        _schedulerTimer.Tick += (_, _) => EvaluateSchedule();
+        Closed += (_, _) =>
+        {
+            _schedulerTimer.Stop();
+            _ecoleDirectePanel?.Dispose();
+            _ecoleDirecteRuntime?.Dispose();
+        };
+        _schedulerTimer.Tick += async (_, _) =>
+        {
+            EvaluateSchedule();
+            if (_ecoleDirecteRuntime is null) return;
+            try { await _ecoleDirecteRuntime.Service.TickAsync(CancellationToken.None); }
+            catch (Exception ex) { SetStatus("Synchronisation ÉcoleDirecte en échec : " + ex.Message); }
+        };
     }
 
     private async Task ConnectAsync()
@@ -356,12 +371,40 @@ internal sealed class MainWindow : Window
     private void SetConnected(bool connected)
     {
         _disconnect.IsVisible = connected;
+        ConfigureEcoleDirecte(connected);
         _startPlannedSession.IsEnabled = connected;
         _sync.IsEnabled = connected;
         _review.IsEnabled = connected;
         foreach (var button in _reviewListButtons) button.IsEnabled = connected;
         _startSession.IsEnabled = connected;
         _token.PlaceholderText = connected ? "Jeton enregistré dans le trousseau" : "Jeton Nemo (nm_…)";
+    }
+
+    private void ConfigureEcoleDirecte(bool connected)
+    {
+        _ecoleDirectePanel?.Dispose();
+        _ecoleDirectePanel = null;
+        _ecoleDirecteHost.Children.Clear();
+        _ecoleDirecteRuntime?.Dispose();
+        _ecoleDirecteRuntime = null;
+        if (!connected || _config is null) return;
+        try
+        {
+            _ecoleDirecteRuntime = new LinuxEcoleDirecteRuntime(_config);
+            _ecoleDirectePanel = new LinuxEcoleDirectePanel(_ecoleDirecteRuntime.Service, _ecoleDirecteRuntime.EnsureSecureStorage);
+            _ecoleDirecteHost.Children.Add(new Border
+            {
+                Padding = new Thickness(16),
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(1),
+                BorderBrush = Avalonia.Media.Brushes.Gray,
+                Child = _ecoleDirectePanel
+            });
+        }
+        catch (Exception ex)
+        {
+            _ecoleDirecteHost.Children.Add(new TextBlock { Text = "ÉcoleDirecte indisponible : " + ex.Message, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        }
     }
 
     private void Disconnect()

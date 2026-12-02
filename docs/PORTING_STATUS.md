@@ -12,6 +12,7 @@ This status records what has actually been implemented in the Linux repository. 
 | Credential storage | Token stored through `secret-tool` / Secret Service; settings JSON stores only the keyring item id; config file permissions are restricted | Linux settings tests pass on Windows and Kali Linux |
 | Account logout | Explicit disconnect removes the saved settings and token from Secret Service and clears the local resume record | Linux settings tests verify config and keyring removal |
 | ÉcoleDirecte | Connects directly from the user's PC, handles the one-choice security question flow, reads timetable/homework/grades through the shared paced reader, sends snapshots to the configured Nemo server, retries the upload without rereading, and supports forgetting local/server data | Credentials are encrypted with an AES-GCM key held in Secret Service; Linux tests verify encryption/keyring behavior. Live ÉcoleDirecte and Nemo account verification remains outstanding |
+| Phiby | Text-only tutoring chat with Gemini or Claude API keys; conversation history stays in memory and API keys stay in Secret Service | Linux tests cover key storage and replacement. No files, screen, clipboard, browser, Nemo tools or Jacob integration are exposed yet |
 | Schedule and review summary | Reads and displays the next 7 days and today's due count | API call is implemented; requires a valid Nemo account to validate against the live service |
 | Schedule and planned sessions | Reuses `SessionScheduler` reliability/age/pre-warning rules, shows upcoming/active slots, and offers a manual start for the current reliable slot. Requested duration is bounded by the planned duration and floored time remaining; handled slot IDs persist under XDG state | Linux policy tests cover remaining-time limits; live server behavior still needs account verification |
 | Desktop notifications | Sends an optional `notify-send` reminder for an upcoming slot; the in-app reminder remains available when desktop notifications are unavailable | Argument construction is tested; delivery depends on the user's notification daemon and `notify-send` |
@@ -29,7 +30,7 @@ This status records what has actually been implemented in the Linux repository. 
 | Scheduled-session runtime | Automatic planned-session startup, full session lifecycle and server synchronization while the app is closed |
 | Desktop lock and recovery | Replace Windows lock windows/watchdog with an explicitly user-level Linux session flow; define safe recovery and limits under Wayland |
 | Focus enforcement | Linux process/browser integrations, website blocking, permissions, opt-in and uninstall path |
-| AI assistants | Port the Phiby and Jacob interfaces, browser/web content views, device-code flow and Linux-safe file/process tools |
+| AI assistants | Add Phiby settings/permissions, safe local and Nemo read-only tools, browser view and subscription/device-code login; port Jacob homework workflow and integrate it with ÉcoleDirecte |
 | School and homework tools | Jacob homework workflows and site integrations |
 | Desktop integration | Tray, theme/accessibility details, diagnostics and log viewer |
 | Updates and distribution | Reproducible Omarchy/Arch package, install/uninstall/upgrade path, release artifacts and version notes |

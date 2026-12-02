@@ -19,6 +19,7 @@ internal sealed class MainWindow : Window
     private readonly LinuxNotificationService _notifications = new();
     private readonly StackPanel _content = new() { Spacing = 12 };
     private readonly StackPanel _ecoleDirecteHost = new() { Spacing = 10 };
+    private readonly LinuxPhibyPanel _phibyPanel = new();
     private readonly List<Button> _reviewListButtons = [];
     private readonly Border _planHost = new();
     private readonly StackPanel _sessionHost = new() { Spacing = 8 };
@@ -86,6 +87,14 @@ internal sealed class MainWindow : Window
         _sessionHost.Children.Add(_checkSession);
         _content.Children.Add(_sessionHost);
         _content.Children.Add(_scheduleNotice);
+        _content.Children.Add(new Border
+        {
+            Padding = new Thickness(16),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            BorderBrush = Avalonia.Media.Brushes.Gray,
+            Child = _phibyPanel
+        });
         _content.Children.Add(_ecoleDirecteHost);
         _content.Children.Add(_status);
         Content = new ScrollViewer { Content = _content, Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
@@ -114,6 +123,7 @@ internal sealed class MainWindow : Window
             _schedulerTimer.Stop();
             _ecoleDirectePanel?.Dispose();
             _ecoleDirecteRuntime?.Dispose();
+            _phibyPanel.Dispose();
         };
         _schedulerTimer.Tick += async (_, _) =>
         {

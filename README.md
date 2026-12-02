@@ -6,9 +6,21 @@ This repository starts the Linux port as a separate desktop application. The Win
 
 ## Status
 
-**Planning and porting foundation.** No Linux application build is published yet.
+**Linux application foundation in progress.** The Avalonia desktop shell now reuses the platform-neutral Nemo PC core. It can connect to the Nemo service, display the weekly schedule and today's review count, and start a review in the system browser. This is an early milestone, not a complete port of Nemo PC.
 
-The first functional milestone is a user-level study session: launch Nemo, connect to the Nemo service, show the schedule, and start a review session. The initial milestone does not promise to lock the entire desktop or prevent a user from bypassing the application.
+The Windows app's study, AI assistant, focus controls, screen lock, updater and privileged host-file integrations are not all available in this repository yet. The Linux app does not claim to make a desktop-wide lock or prevent bypassing the app.
+
+## Run from source
+
+- .NET 10 SDK
+- A Linux graphical session (X11 or Wayland)
+- `libsecret`'s `secret-tool` and an unlocked Secret Service keyring (for example GNOME Keyring)
+
+From the repository root, run `dotnet run --project src/NemoLinux`. On first launch, enter the HTTPS Nemo server URL and your Nemo access token. The token is stored in the Linux Secret Service keyring; the settings file contains only the server URL and a keyring entry id. If no keyring is available, Nemo reports the error and does not save the token.
+
+Run the portable upstream core tests with `dotnet test tests/NemoPc.Tests -c Release --settings tests/linux.runsettings`. The Windows-only source and packaging checks are excluded because this repository does not include the Windows UI/helper. Windows-path, Windows-updater and Windows-helper policy tests are excluded from the Linux run; Linux-specific replacements belong with the Linux integrations that implement those features.
+
+Upstream source and licensing details for the reused core and tests are recorded in [the porting plan](docs/PORTING_PLAN.md).
 
 ## Direction
 

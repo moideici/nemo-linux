@@ -10,6 +10,18 @@ The current Nemo PC application is .NET 9 and consists of:
 
 A Linux port needs a new application shell and Linux-specific services. It is not a Linux build of the existing WPF executable.
 
+## Current implementation
+
+The first implementation branch copies `NemoPc.Core` and its test suite from `moideici/nemo-pc` commit `b00b8f45e68ae491b1a1bcfa812325d6733f1e23` into this repository and retargets the portable core to .NET 10. The Linux app is a new Avalonia desktop shell. Its first user flow connects with an existing Nemo access token, reads the 7-day schedule and review count, starts the day's review, and opens the returned HTTPS exercise URL with `xdg-open`.
+
+Linux settings are stored under `$XDG_CONFIG_HOME/nemo-linux` (or `~/.config/nemo-linux`). The access token itself is stored in Secret Service through `secret-tool`; the JSON settings file stores only a keyring entry id. The app requires an unlocked keyring to persist the token. This makes an explicit Linux security boundary instead of reusing Windows DPAPI.
+
+The app currently selects Avalonia's default Linux X11 backend, which runs through XWayland on Wayland sessions. Native Wayland support remains a separate validation item for Omarchy/Hyprland.
+
+These steps do not port the entire Windows product. The desktop lock and watchdog, browser/app blocking, AI assistant UI, native helper, updater, notification/tray behavior, and remaining daily-use workflows still need Linux implementations and acceptance testing on Omarchy.
+
+Running the copied suite on Linux also exposed Windows assumptions in tests for path containment, helper installation paths, updater command construction and recent-document discovery. Those tests are separated from the portable Linux test run. Each feature needs an explicit Linux implementation and Linux-specific tests before it is considered ported; simply passing the Windows policy tests on Linux would be misleading.
+
 ## Proposed architecture
 
 1. **Domain and API:** reuse or extract portable logic from NemoPc.Core; keep desktop APIs out of this layer.
@@ -24,6 +36,7 @@ A Linux port needs a new application shell and Linux-specific services. It is no
 - Document the boundary between portable Nemo logic and Windows integrations.
 - Identify which NemoPc.Core files can be referenced or extracted without bringing in Windows-only behavior.
 - Select the UI and webview approach with a small technical spike.
+- **In progress:** Avalonia 12 desktop shell, portable core reuse, Linux Secret Service settings, and upstream core tests.
 
 ### M1 — First usable flow
 - Start the app and persist Linux user settings.
@@ -53,3 +66,5 @@ A Linux port needs a new application shell and Linux-specific services. It is no
 - Avalonia supported platforms: [documentation](https://v11.docs.avaloniaui.net/docs/overview/supported-platforms/)
 
 Changes copied from Windows should identify the upstream revision. Preserve licensing and tests when source files are reused.
+
+The current copied snapshot is `b00b8f45e68ae491b1a1bcfa812325d6733f1e23`; update this pin whenever the core or tests are refreshed. The upstream project has no standalone license file in this snapshot; before redistributing copied source, resolve the repository's license with its owner and add the required attribution/license text here.

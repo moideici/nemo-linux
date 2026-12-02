@@ -1,0 +1,167 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using NemoPc.Core.Api;
+using NemoPc.Core.Models;
+using NemoPc.Core.Storage;
+
+namespace NemoLinux;
+
+internal sealed class MainWindow : Window
+{
+    private readonly LinuxSettingsStore _settings = new();
+    private readonly StackPanel _content = new() { Spacing = 12 };
+    private readonly TextBlock _status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private AppConfig? _config;
+    private TextBox _server = new() { PlaceholderText = AppConfig.DefaultServerUrl };
+    private TextBox _token = new() { PlaceholderText = "Jeton Nemo (nm_…)", PasswordChar = '●' };
+    private Button _sync = new() { Content = "Actualiser le planning", IsEnabled = false };
+    private Button _review = new() { Content = "Démarrer la révision du jour", IsEnabled = false };
+
+    public MainWindow()
+    {
+        Title = "Nemo Linux";
+        Width = 780;
+        Height = 680;
+        MinWidth = 520;
+        MinHeight = 420;
+
+        var header = new StackPanel { Spacing = 4 };
+        header.Children.Add(new TextBlock { Text = "nemo", FontSize = 34, FontWeight = Avalonia.Media.FontWeight.Bold });
+        header.Children.Add(new TextBlock { Text = "Planning et révisions", FontSize = 16 });
+        _content.Children.Add(header);
+        _content.Children.Add(new Border { Height = 1, Background = Avalonia.Media.Brushes.Gray, Margin = new Thickness(0, 4) });
+        _content.Children.Add(new TextBlock { Text = "Connexion", FontSize = 20, FontWeight = Avalonia.Media.FontWeight.SemiBold });
+        _content.Children.Add(new TextBlock { Text = "Colle le jeton de ton compte Nemo. Il sera enregistré dans le trousseau Linux, jamais dans le fichier de réglages.", TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        _content.Children.Add(_server);
+        _content.Children.Add(_token);
+        var connect = new Button { Content = "Se connecter" };
+        connect.Click += async (_, _) => await ConnectAsync();
+        _content.Children.Add(connect);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        _sync.Click += async (_, _) => await RefreshAsync();
+        _review.Click += async (_, _) => await StartReviewAsync();
+        actions.Children.Add(_sync);
+        actions.Children.Add(_review);
+        _content.Children.Add(actions);
+        _content.Children.Add(_status);
+        Content = new ScrollViewer { Content = _content, Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+
+        try
+        {
+            _config = _settings.Load();
+            if (_config is not null)
+            {
+                _server.Text = _config.ServerUrl;
+                SetConnected(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Réglages enregistrés, mais le trousseau est indisponible : " + ex.Message);
+        }
+        Opened += async (_, _) =>
+        {
+            if (_config is not null) await RefreshAsync();
+        };
+    }
+
+    private async Task ConnectAsync()
+    {
+        var server = AppConfig.NormalizeServerUrl(_server.Text);
+        var token = AppConfig.ExtractToken(_token.Text);
+        if (server is null || token.Length == 0)
+        {
+            SetStatus("Vérifie l'adresse HTTPS du serveur et le jeton Nemo.");
+            return;
+        }
+
+        try
+        {
+            SetStatus("Connexion au serveur…");
+            var config = new AppConfig(server, token);
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            var api = new NemoApiClient(http, config);
+            await api.GetPlanAsync(7);
+            _settings.Save(config);
+            _config = config;
+            _token.Text = "";
+            SetConnected(true);
+            SetStatus("Connecté. Jeton conservé dans le trousseau Linux.");
+            await RefreshAsync();
+        }
+        catch (NemoApiException ex) { SetStatus($"Connexion refusée (HTTP {ex.Status}) : {ex.Message}"); }
+        catch (Exception ex) { SetStatus("Connexion impossible : " + ex.Message); }
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_config is null) return;
+        try
+        {
+            SetStatus("Chargement du planning et des révisions…");
+            var (plan, review) = await WithApiAsync(async api => (await api.GetPlanAsync(7), await api.GetReviewTodayAsync()));
+            RenderPlan(plan, review);
+            SetStatus(plan.Reliable ? "Planning synchronisé." : plan.ReliableMessage ?? "Planning reçu, mais signalé comme non fiable par le serveur.");
+        }
+        catch (NemoApiException ex) { SetStatus($"Erreur serveur (HTTP {ex.Status}) : {ex.Message}"); }
+        catch (Exception ex) { SetStatus("Synchronisation impossible : " + ex.Message); }
+    }
+
+    private async Task StartReviewAsync()
+    {
+        if (_config is null) return;
+        try
+        {
+            SetStatus("Préparation de la révision…");
+            var result = await WithApiAsync(api => api.StartReviewAsync());
+            if (string.IsNullOrWhiteSpace(result.ExerciseUrl)) throw new InvalidOperationException("Le serveur n'a pas renvoyé le lien de la révision.");
+            OpenExercise(result.ExerciseUrl);
+            SetStatus($"Révision prête ({result.Questions} questions). Elle s'ouvre dans ton navigateur.");
+        }
+        catch (NemoApiException ex) { SetStatus($"Impossible de démarrer la révision (HTTP {ex.Status}) : {ex.Message}"); }
+        catch (Exception ex) { SetStatus("Impossible de démarrer la révision : " + ex.Message); }
+    }
+
+    private async Task<T> WithApiAsync<T>(Func<NemoApiClient, Task<T>> action)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        return await action(new NemoApiClient(http, _config!));
+    }
+
+    private void RenderPlan(Plan plan, ReviewSummary review)
+    {
+        foreach (var child in _content.Children.OfType<Border>().Where(b => b.Name == "dynamic-plan").ToArray()) _content.Children.Remove(child);
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock { Text = "Cette semaine", FontSize = 20, FontWeight = Avalonia.Media.FontWeight.SemiBold });
+        if (plan.AllSessions.Any())
+        {
+            foreach (var session in plan.AllSessions)
+                panel.Children.Add(new TextBlock { Text = $"{session.StartsAt.ToLocalTime():ddd d MMM, HH:mm}  ·  {session.Minutes} min{(string.IsNullOrWhiteSpace(session.Label) ? "" : "  ·  " + session.Label)}" });
+        }
+        else panel.Children.Add(new TextBlock { Text = "Aucune séance planifiée." });
+        panel.Children.Add(new TextBlock { Text = $"À revoir aujourd'hui : {review.Due} notion(s)." });
+        var box = new Border { Name = "dynamic-plan", Padding = new Thickness(16), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Avalonia.Media.Brushes.Gray, Child = panel };
+        _content.Children.Add(box);
+    }
+
+    private static void OpenExercise(string address)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            throw new InvalidOperationException("Le lien de révision renvoyé par le serveur n'est pas une adresse HTTPS valide.");
+        var start = new ProcessStartInfo("xdg-open") { UseShellExecute = false };
+        start.ArgumentList.Add(uri.AbsoluteUri);
+        using var process = Process.Start(start);
+        if (process is null) throw new InvalidOperationException("Impossible d'ouvrir le navigateur système (xdg-open).");
+    }
+
+    private void SetConnected(bool connected)
+    {
+        _sync.IsEnabled = connected;
+        _review.IsEnabled = connected;
+        _token.PlaceholderText = connected ? "Jeton enregistré dans le trousseau" : "Jeton Nemo (nm_…)";
+    }
+
+    private void SetStatus(string message) => _status.Text = message;
+}

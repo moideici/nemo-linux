@@ -1,0 +1,26 @@
+name: Nemo Linux
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: nemo-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build Linux desktop app
+        run: dotnet build src/NemoLinux/NemoLinux.csproj -c Release
+      - name: Run portable core tests
+        run: dotnet test tests/NemoPc.Tests/NemoPc.Tests.csproj -c Release --settings tests/linux.runsettings

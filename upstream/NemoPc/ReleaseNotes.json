@@ -1,0 +1,143 @@
+[
+  {
+    "id": "2026-11-29-generation-plus-rapide",
+    "date": "2026-11-29",
+    "title": "La génération est plus claire et plus rapide",
+    "highlights": [
+      { "icon": "●", "title": "Moins d'attente si l'adresse Nemo est introuvable", "text": "Une erreur DNS est signalée immédiatement ; les autres pannes gardent leurs reprises réseau." },
+      { "icon": "●", "title": "Corrections ciblées", "text": "Si le contrôle refuse un brouillon, l'IA ne renvoie que les champs à corriger au lieu de réécrire toute la séance." },
+      { "icon": "●", "title": "Un écran plus lisible", "text": "Tu vois les étapes et les résultats sans le long texte JSON qui défile. Les journaux masquent les jetons d'accès et nettoient l'historique local au premier lancement." }
+    ]
+  },
+  {
+    "id": "2026-11-25-jacob-devoirs",
+    "date": "2026-11-25",
+    "title": "Jacob, ton mode Devoirs",
+    "highlights": [
+      { "icon": "●", "title": "Tes devoirs au bord de l'écran", "text": "Ctrl+Alt+J (ou le bouton « Devoirs · Jacob » de l'accueil) ouvre ta liste de devoirs EcoleDirecte : « Ce soir : 3 devoirs, 1 h 35 », classés par échéance. Sur un seul écran Jacob prend le quart droit et réserve sa place : tes fenêtres maximisées s'arrêtent à côté. Avec deux écrans, il prend la moitié du second ; l'atelier à trois colonnes est pour les grands écrans." },
+      { "icon": "●", "title": "Il t'aide, il ne fait pas le devoir", "text": "Un plan en étapes, puis de l'aide par paliers : un indice, la méthode, la vérification de ta réponse, et seulement après un essai de ta part une correction (tracée dans le journal du devoir). « Je suis bloqué » ajoute la notion à tes révisions." },
+      { "icon": "●", "title": "Une relecture quand tu as fini", "text": "Quand tu cliques « J'ai fini », Jacob fait relire ton devoir par l'IA en arrière-plan, avec ce que tu as autorisé (fichier ouvert, écran), puis une notification Windows te dit ce qu'il faut corriger ou améliorer, avec où, pourquoi et une piste : jamais le texte corrigé. Marquer « fait » reste local à Nemo." }
+    ]
+  },
+  {
+    "id": "2026-11-24-generation-en-arriere-plan",
+    "date": "2026-11-24",
+    "title": "Ta séance se prépare toute seule",
+    "highlights": [
+      { "icon": "●", "title": "Ton IA connectée passe d'abord", "text": "Dès qu'OpenAI, Claude (clé d'API) ou Gemini est connecté, il prépare TOUTES tes séances en arrière-plan, sans page à l'écran. Le site de l'assistant ne sert plus qu'en dernier recours (Réglages, IA et comptes : « Automatique » ou « Site seulement »)." },
+      { "icon": "●", "title": "Tu vois où ça en est", "text": "L'accueil et l'icône de la barre des tâches disent « lecture de tes cours… », « vérification… », puis « Ta séance est prête » avec un bouton pour l'ouvrir. En cas d'échec, la cause est écrite en français avec ce qu'il faut faire." },
+      { "icon": "●", "title": "Plus de séance écrite mais jamais publiée", "text": "La séance est vérifiée avant d'être publiée, une seule fois, sans doublon ; si l'app se ferme en route ou si le réseau coupe, la préparation reprend." }
+    ]
+  },
+  {
+    "id": "2026-11-16-phiby-web-formats",
+    "date": "2026-11-16",
+    "title": "Phiby sait chercher sur internet",
+    "highlights": [
+      { "icon": "●", "title": "Une visionneuse web", "text": "Coche « Internet » dans le menu + : Phiby cherche et lit des pages dans une fenêtre à côté du panneau, sous tes yeux. Le bouton Journal liste tout ce qui s'est ouvert." },
+      { "icon": "●", "title": "Piloter des pages, si tu veux", "text": "Avec « Piloter des pages », il peut cliquer, écrire et faire défiler. Jamais de mot de passe, d'achat ni de téléchargement ; Échap l'arrête. Rien de tout ça pendant une séance verrouillée." },
+      { "icon": "●", "title": "Plus de formats", "text": "Phiby lit aussi les fichiers LibreOffice, les livres .epub, les pages web enregistrées, les .rtf et les carnets Jupyter de ton dossier de cours." }
+    ]
+  },
+  {
+    "id": "2026-11-14-interface-unique",
+    "date": "2026-11-14",
+    "title": "Une seule interface, comme sur le site",
+    "highlights": [
+      { "icon": "●", "title": "Une apparence, deux réglages", "text": "Plus de thèmes à choisir : une seule interface, claire ou sombre selon Windows. Tu règles seulement la couleur d'accent et le mode fêtes (Réglages, Apparence)." },
+      { "icon": "●", "title": "Un fond qui réagit", "text": "Un fond en caractères bouge doucement derrière l'accueil et l'écran de couverture, et réagit à tes bonnes et mauvaises réponses. Il s'arrête avec « Réduire les animations »." },
+      { "icon": "●", "title": "Double écran pour les problèmes", "text": "Sur deux écrans, l'énoncé et les documents d'un problème passent sur l'autre écran, ta réponse reste sur le premier." },
+      { "icon": "●", "title": "Jeux et programmes lourds", "text": "Pendant une session verrouillée, les jeux et les programmes qui chauffent le PC sans fin sont fermés." }
+    ]
+  },
+  {
+    "id": "2026-11-13-theme-sobre",
+    "date": "2026-11-13",
+    "title": "Un thème Sobre pour commencer",
+    "highlights": [
+      { "icon": "🎨", "title": "Sobre dès le départ", "text": "Le nouveau thème calme et lisible est choisi par défaut. Les thèmes de fête continuent de s'afficher en priorité." },
+      { "icon": "🔤", "title": "Choisis ta police", "text": "Sous le thème Sobre, tu peux choisir la police de la charte, Georgia, Segoe UI ou DM Mono." },
+      { "icon": "✨", "title": "Règle les animations", "text": "Cartes, barres, anneau de note et compteurs s'animent discrètement ou de façon plus marquée. Tu peux aussi couper les animations." },
+      { "icon": "📚", "title": "Une teinte par matière", "text": "Retrouve la même couleur pour chaque matière, en clair comme en sombre." }
+    ]
+  },
+  {
+    "id": "2026-11-06-maj-silencieuse",
+    "date": "2026-11-06",
+    "title": "Mise à jour sans fenêtre",
+    "highlights": [
+      { "icon": "🔇", "title": "Plus de fenêtre noire", "text": "« Mettre à jour » travaille en arrière-plan : tu n'as plus de fenêtre PowerShell à regarder." },
+      { "icon": "↩️", "title": "Retour en arrière automatique", "text": "Si la nouvelle version ne démarre pas, Nemo remet l'ancienne en place tout seul." },
+      { "icon": "🔔", "title": "Tu es prévenu", "text": "Au redémarrage, une notification dit si la mise à jour a réussi ou si elle a été annulée, et pourquoi." }
+    ]
+  },
+  {
+    "id": "2026-11-06-themes-complets",
+    "date": "2026-11-06",
+    "title": "Des thèmes qui ressemblent enfin à ceux du site",
+    "highlights": [
+      { "icon": "📐", "title": "Des fonds comme sur le site", "text": "Cahier, Plan bleu et Néon ont leur quadrillé, Crépuscule son dégradé orange et prune, Cosmos son ciel étoilé." },
+      { "icon": "✨", "title": "Une vraie lueur", "text": "Néon et Cosmos entourent maintenant les cartes d'une lueur floue, rose ou bleutée, à la place de l'ombre dure." },
+      { "icon": "✍️", "title": "Les bonnes polices", "text": "Écriture à la main pour Cahier et Tableau noir, empattements pour les thèmes classiques : le thème change aussi les lettres." },
+      { "icon": "🧊", "title": "Calme si tu veux", "text": "Avec « Réduire les animations », la lueur disparaît : les cartes restent nettes et sans effet." }
+    ]
+  },
+  {
+    "id": "2026-11-06-decors-natifs",
+    "date": "2026-11-06",
+    "title": "Le décor de la fête grandit avec toi",
+    "highlights": [
+      { "icon": "🎄", "title": "Un décor par fête", "text": "Pendant une fête, l'accueil montre son décor : le sapin de Noël qui se décore, les cadeaux, les feux d'artifice… les 21 fêtes du site y sont." },
+      { "icon": "✅", "title": "Il suit tes réponses", "text": "Chaque bonne réponse et chaque exercice terminé sur le site le font grandir ; l'app lit ta progression et la garde même hors ligne." },
+      { "icon": "🔍", "title": "Aperçu dans les réglages", "text": "Réglages → Apparence montre le décor complet de chaque fête, pour savoir ce qui t'attend." },
+      { "icon": "🧊", "title": "Calme par nature", "text": "Le décor est dessiné sans animation : il ne gêne pas, et respecte « Réduire les animations »." }
+    ]
+  },
+  {
+    "id": "2026-11-06-themes-de-fete",
+    "date": "2026-11-06",
+    "title": "Des thèmes de fête qui s'invitent tout seuls",
+    "highlights": [
+      { "icon": "🎃", "title": "21 fêtes, 21 thèmes", "text": "Halloween, Noël, Pâques, Nouvel an chinois, 14 juillet… pendant la fête et un jour de chaque côté (plus longtemps pour Noël et Halloween), leur thème passe au-dessus de tous les autres, même celui que tu as choisi." },
+      { "icon": "🔄", "title": "À minuit, ça change tout seul", "text": "Quand une fête commence ou finit (date de Paris), Nemo change de thème sans que tu aies à redémarrer. Ton thème revient ensuite." },
+      { "icon": "🎚️", "title": "Un interrupteur dans les réglages", "text": "Réglages, section Apparence : « Thèmes de fête automatiques » (activé par défaut), avec la liste des fêtes de l'année, leurs dates et leurs couleurs. La fête en cours est mise en évidence." }
+    ]
+  },
+  {
+    "id": "2026-11-05-accueil-themes",
+    "date": "2026-11-05",
+    "title": "Un accueil refait et des thèmes qui se débloquent avec ta série",
+    "highlights": [
+      { "icon": "🏠", "title": "Un nouvel accueil", "text": "Ta prochaine session en grand, ta semaine jour par jour, tes matières et une question à Phiby, le tout dans des cartes à contour franc. La navigation passe en haut, en pastilles." },
+      { "icon": "🎨", "title": "Les thèmes du site, dans l'app", "text": "Réglages, section Apparence : les 17 thèmes du site se débloquent avec ta série de jours. Choisis le dernier débloqué (Auto) ou celui que tu préfères." },
+      { "icon": "⚙️", "title": "Des réglages mieux rangés", "text": "Profil, sessions et IA, apparence et système ont chacun leur section, avec des liens vers les réglages de Phiby et du blocage." }
+    ]
+  },
+  {
+    "id": "2026-11-04-phiby-fenetre",
+    "date": "2026-11-04",
+    "title": "La fenêtre de Phiby se redimensionne, se déplace et peut te laisser te concentrer",
+    "highlights": [
+      { "icon": "↔️", "title": "Tire n'importe quel bord ou coin", "text": "Redimensionne Phiby par tous les bords et les coins, déplace-le avec la barre fine du haut. Il s'aimante aux bords et aux coins de l'écran, et retient sa taille et sa place par écran." },
+      { "icon": "📐", "title": "Étroit, moyen, large, plein écran", "text": "Un bouton dans l'en-tête de Phiby (et les réglages) change la taille en un clic, verrouille la disposition ou la remet à zéro." },
+      { "icon": "🎯", "title": "Mode focus", "text": "Un voile assombrit ou floute tout l'écran sauf Phiby et ta séance. Raccourci Ctrl+Alt+F, bouton dans Phiby, ou automatique pendant une séance ou un test. Échap ou le bouton « Quitter le focus » le coupent toujours." },
+      { "icon": "🔍", "title": "Loupe, transparence, une disposition par activité", "text": "Zoom du contenu (Ctrl + molette), panneau qui s'efface quand la souris s'en va, taille et place retenues pour les séances, les tests et les devoirs, export et import de ta disposition. Tout est dans Réglages, section Phiby." }
+    ]
+  },
+  {
+    "id": "2026-11-03-phiby-tests",
+    "date": "2026-11-03",
+    "title": "Phiby te teste, le lien Nemo lance ta séance",
+    "highlights": [
+      { "icon": "📝", "title": "Tests jusqu'à 30 questions", "text": "Phiby fabrique ton test par petits lots, tu peux le mettre en pause, retrouver l'historique de tes scores et exporter ton bilan." },
+      { "icon": "🧮", "title": "Une calculatrice avec Ctrl+K", "text": "Dans le panneau de Phiby, Ctrl+K (ou Alt+K) ouvre une calculatrice à côté, avec mémoire et historique." },
+      { "icon": "∑", "title": "Les formules s'écrivent comme dans ton livre", "text": "Les fractions, racines et puissances s'affichent en vrais symboles, dans les réponses comme dans les tests." },
+      { "icon": "⬆️", "title": "Mise à jour en un clic", "text": "Quand une nouvelle version existe, un bouton la télécharge et l'installe pour toi." },
+      { "icon": "🏖️", "title": "Mode vacances", "text": "Pendant les vacances, tu décides toi-même de tes journées de révision dans le planning." },
+      { "icon": "🔋", "title": "Une synchro plus économe", "text": "Nemo vérifie ton planning moins souvent quand rien ne se passe, et plus vite juste avant une séance." },
+      { "icon": "🔗", "title": "Le lien Nemo lance la séance", "text": "Le bouton « Ouvrir l'app » du site (ou un lien d'exercice) ouvre directement le bon exercice dans l'application. Les liens Nemo dans les réponses de Phiby aussi." },
+      { "icon": "🪟", "title": "Le panneau de Phiby se règle comme tu veux", "text": "Côté, taille, écran, transparence, taille du texte, raccourci... Tout est dans Réglages, section Phiby, et tu peux tirer le bord du panneau à la souris." },
+      { "icon": "⚡", "title": "Schémas électriques (sur le site)", "text": "Les exercices de physique-chimie peuvent maintenant montrer un vrai schéma de circuit, avec les valeurs à mesurer." }
+    ]
+  }
+]

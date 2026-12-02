@@ -10,6 +10,7 @@ internal sealed class LinuxJacobRuntime : IDisposable
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
     private readonly AppConfig _config;
     private readonly LinuxPhibySettingsStore _phiby = new();
+    private string _courseFolder = "";
     private readonly HomeworkStore _store;
     private readonly McpClient _mcp;
     private readonly HomeworkService _homework;
@@ -33,24 +34,50 @@ internal sealed class LinuxJacobRuntime : IDisposable
         _store = new HomeworkStore(Path.Combine(directory, "jacob-devoirs.json"));
         _mcp = new McpClient(_http, ChatGptConnector.McpUrl(config), PhibyPrompt.IsReadOnlyNemoTool);
         _homework = new HomeworkService(new McpHomeworkSource(_mcp), _store);
-        _assistant = new NativeJacobAssistant(BuildAttempts, () => _prefs.Rights, _environment, () => "", () => _mcp);
-        Engine = new JacobEngine(_homework, _store, () => _assistant, () => _prefs, _ => { }, new LinuxJacobHost(),
+        _assistant = new NativeJacobAssistant(BuildAttempts, () => _prefs.Rights, _environment, () => _courseFolder, () => _mcp);
+        Engine = new JacobEngine(_homework, _store, () => _assistant, () => _prefs, update => _prefs = update(_prefs).Normalized(), new LinuxJacobHost(),
             () => DateTimeOffset.Now, (_, _, _, _) => Task.FromResult<string?>(null));
     }
 
     public string? ReviewFileName => _environment.Document?.Name;
     public bool ScreenReviewAllowed => _environment.ScreenAllowed;
+    public bool ClipboardAllowed => _environment.ClipboardAllowed;
+    public bool FolderAllowed => _prefs.Rights.Folder;
+    public string? CourseFolder => Directory.Exists(_courseFolder) ? _courseFolder : null;
 
     public void SetReviewFile(string? path)
     {
         _environment.SetDocument(path);
-        _prefs = _prefs with { Rights = _prefs.Rights with { OpenFile = path is not null } };
     }
 
-    public void SetScreenReviewAllowed(bool allowed)
+    public void SetScreenAllowed(bool allowed)
     {
         _environment.ScreenAllowed = allowed;
         _prefs = _prefs with { Rights = _prefs.Rights with { Screen = allowed } };
+    }
+
+    public void SetClipboardAllowed(bool allowed)
+    {
+        _environment.ClipboardAllowed = allowed;
+        _prefs = _prefs with { Rights = _prefs.Rights with { Clipboard = allowed } };
+    }
+
+    public void SetCourseFolder(string? path)
+    {
+        _courseFolder = path is not null && Directory.Exists(path) ? Path.GetFullPath(path) : "";
+        if (_courseFolder.Length == 0) _prefs = _prefs with { Rights = _prefs.Rights with { Folder = false } };
+    }
+
+    public void SetFolderAllowed(bool allowed)
+    {
+        _prefs = _prefs with { Rights = _prefs.Rights with { Folder = allowed && CourseFolder is not null } };
+    }
+
+    public async Task StartReviewAsync(string id)
+    {
+        _prefs = _prefs with { Rights = _prefs.Rights with { OpenFile = _environment.Document is not null } };
+        try { await Engine.HandleAsync(new JacobCommand.Review(id)); }
+        finally { _prefs = _prefs with { Rights = _prefs.Rights with { OpenFile = false } }; }
     }
 
     public async Task RefreshAsync(bool force)

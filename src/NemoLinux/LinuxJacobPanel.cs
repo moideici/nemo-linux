@@ -20,13 +20,18 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
     private readonly TextBlock _detail = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _transcript = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _reviewFileLabel = new() { Text = "Aucun fichier choisi pour la relecture." };
+    private readonly TextBlock _courseFolderLabel = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly TextBox _question = new() { AcceptsReturn = true, MinHeight = 60, TextWrapping = TextWrapping.Wrap, PlaceholderText = "Demande un indice ou explique où tu bloques…" };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _plan = new() { Content = "Préparer un plan" };
     private readonly Button _chooseReviewFile = new() { Content = "Choisir un fichier à relire" };
     private readonly Button _clearReviewFile = new() { Content = "Oublier le fichier" };
     private readonly Button _review = new() { Content = "Faire relire par Jacob", IsEnabled = false };
-    private readonly CheckBox _allowScreenReview = new() { Content = "Autoriser une capture de l’écran pour la relecture" };
+    private readonly CheckBox _allowScreenReview = new() { Content = "Autoriser l’écran pour le chat et les relectures" };
+    private readonly CheckBox _allowClipboard = new() { Content = "Autoriser le presse-papiers dans le chat Jacob" };
+    private readonly CheckBox _allowFolder = new() { Content = "Autoriser la lecture du dossier choisi dans le chat Jacob" };
+    private readonly Button _chooseFolder = new() { Content = "Choisir le dossier de cours" };
+    private readonly Button _clearFolder = new() { Content = "Oublier le dossier", IsEnabled = false };
     private readonly Button _send = new() { Content = "Demander à Jacob" };
     private bool _busy;
 
@@ -36,7 +41,7 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         Spacing = 10;
         Children.Add(new TextBlock { Text = "Jacob · devoirs", FontSize = 20, FontWeight = FontWeight.SemiBold });
         Children.Add(new TextBlock { Text = "Jacob lit les devoirs Nemo et garde ici leur avancement local. Il réutilise la clé Gemini ou Claude de Phiby. Il ne voit aucun fichier sans sélection explicite et ne capture pas l’écran sans ton autorisation.", TextWrapping = TextWrapping.Wrap });
-        Children.Add(new TextBlock { Text = "Relecture : choisis explicitement un fichier ou autorise une capture d’écran. Le contenu envoyé au fournisseur IA ne sera lu qu’au lancement explicite de la relecture. Tu peux retirer ces accès ensuite.", TextWrapping = TextWrapping.Wrap });
+        Children.Add(new TextBlock { Text = "Relecture : choisis explicitement un fichier; il n’est exposé qu’à la relecture. L’écran peut être autorisé pour le chat et les relectures. Les sources ne sont lues qu’à la demande ou au lancement explicite de la relecture.", TextWrapping = TextWrapping.Wrap });
         _chooseReviewFile.Click += async (_, _) => await ChooseReviewFileAsync();
         _clearReviewFile.Click += (_, _) =>
         {
@@ -46,17 +51,40 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         };
         _review.Click += async (_, _) =>
         {
-            if (_runtime.Engine.SelectedId is { } id) await HandleAsync(new JacobCommand.Review(id));
+            if (_runtime.Engine.SelectedId is { } id) await HandleReviewAsync(id);
         };
         _allowScreenReview.Click += (_, _) =>
         {
-            _runtime.SetScreenReviewAllowed(_allowScreenReview.IsChecked == true);
-            _status.Text = _allowScreenReview.IsChecked == true ? "Capture d’écran autorisée pour les relectures de cette session." : "Capture d’écran désactivée.";
+            _runtime.SetScreenAllowed(_allowScreenReview.IsChecked == true);
+            _status.Text = _allowScreenReview.IsChecked == true ? "Écran autorisé pour le chat et les relectures de cette session." : "Accès à l’écran désactivé.";
+            Render();
+        };
+        _allowClipboard.Click += (_, _) =>
+        {
+            _runtime.SetClipboardAllowed(_allowClipboard.IsChecked == true);
+            _status.Text = _allowClipboard.IsChecked == true ? "Presse-papiers autorisé pour le chat de cette session." : "Accès au presse-papiers désactivé.";
+            Render();
+        };
+        _chooseFolder.Click += async (_, _) => await ChooseFolderAsync();
+        _clearFolder.Click += (_, _) =>
+        {
+            _runtime.SetCourseFolder(null);
+            _allowFolder.IsChecked = false;
+            Render();
+            _status.Text = "Le dossier a été retiré; Jacob n’y a plus accès.";
+        };
+        _allowFolder.Click += (_, _) =>
+        {
+            _runtime.SetFolderAllowed(_allowFolder.IsChecked == true);
             Render();
         };
         Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _chooseReviewFile, _clearReviewFile, _review } });
         Children.Add(_reviewFileLabel);
         Children.Add(_allowScreenReview);
+        Children.Add(_allowClipboard);
+        Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _chooseFolder, _clearFolder } });
+        Children.Add(_courseFolderLabel);
+        Children.Add(_allowFolder);
         var refresh = new Button { Content = "Actualiser les devoirs" };
         refresh.Click += async (_, _) => await RefreshAsync();
         Children.Add(refresh);
@@ -131,6 +159,26 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         catch (Exception ex) { _status.Text = "Impossible de choisir le fichier : " + ex.Message; }
     }
 
+    private async Task ChooseFolderAsync()
+    {
+        var top = TopLevel.GetTopLevel(this);
+        if (top?.StorageProvider is not { CanPickFolder: true } storage)
+        {
+            _status.Text = "Le sélecteur de dossiers Linux n’est pas disponible dans cette session graphique.";
+            return;
+        }
+        try
+        {
+            var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choisir le dossier de cours de Jacob", AllowMultiple = false });
+            var path = folders.FirstOrDefault()?.Path.LocalPath;
+            if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
+            _runtime.SetCourseFolder(path);
+            Render();
+            _status.Text = "Dossier choisi. Active l’autorisation pour que Jacob le consulte dans le chat.";
+        }
+        catch (Exception ex) { _status.Text = "Impossible de choisir le dossier : " + ex.Message; }
+    }
+
     private async Task SendAsync()
     {
         var id = _runtime.Engine.SelectedId;
@@ -151,6 +199,15 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         _plan.IsEnabled = _send.IsEnabled = false;
         try { await _runtime.Engine.HandleAsync(command); }
         finally { _busy = false; _plan.IsEnabled = _send.IsEnabled = true; Render(); }
+    }
+
+    private async Task HandleReviewAsync(string id)
+    {
+        if (_busy) return;
+        _busy = true;
+        _plan.IsEnabled = _send.IsEnabled = _chooseReviewFile.IsEnabled = _clearReviewFile.IsEnabled = _allowScreenReview.IsEnabled = false;
+        try { await _runtime.StartReviewAsync(id); }
+        finally { _busy = false; Render(); }
     }
 
     private void Render()
@@ -176,8 +233,12 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         _reviewResults.Children.Clear();
         var reviewBusy = view.Entries.Any(e => engine.ReviewRunning(e.Item.Id));
         _chooseReviewFile.IsEnabled = _clearReviewFile.IsEnabled = !reviewBusy && !_busy;
-        _allowScreenReview.IsEnabled = !reviewBusy && !_busy;
+        _allowScreenReview.IsEnabled = _allowClipboard.IsEnabled = !reviewBusy && !_busy;
+        _chooseFolder.IsEnabled = _clearFolder.IsEnabled = _allowFolder.IsEnabled = !reviewBusy && !_busy;
         _allowScreenReview.IsChecked = _runtime.ScreenReviewAllowed;
+        _allowClipboard.IsChecked = _runtime.ClipboardAllowed;
+        _allowFolder.IsChecked = _runtime.FolderAllowed;
+        _courseFolderLabel.Text = _runtime.CourseFolder is { } folder ? $"Dossier disponible : {folder}" : "Aucun dossier de cours choisi.";
         _review.IsEnabled = selected is not null && (_runtime.ReviewFileName is not null || _runtime.ScreenReviewAllowed) && !_busy && !engine.ReviewRunning(selected.Item.Id);
         _reviewFileLabel.Text = _runtime.ReviewFileName is { } name ? $"Fichier choisi : {name}" : "Aucun fichier choisi pour la relecture.";
         if (selected is not null)

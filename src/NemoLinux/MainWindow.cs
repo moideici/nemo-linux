@@ -384,6 +384,7 @@ internal sealed class MainWindow : Window
 
     private void SetConnected(bool connected)
     {
+        _phibyPanel.SetNemoConfig(connected ? _config : null);
         _disconnect.IsVisible = connected;
         ConfigureEcoleDirecte(connected);
         _startPlannedSession.IsEnabled = connected;

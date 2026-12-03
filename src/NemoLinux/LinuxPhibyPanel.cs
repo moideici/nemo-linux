@@ -43,6 +43,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private readonly Button _forgetFolder = new() { Content = "Retirer le dossier", IsEnabled = false };
     private readonly Button _save = new() { Content = "Enregistrer le fournisseur" };
     private readonly Button _connectOpenAi = new() { Content = "Connecter l’abonnement OpenAI", IsVisible = false };
+    private readonly Button _cancelOpenAi = new() { Content = "Annuler la connexion", IsVisible = false };
     private readonly Button _forgetKey = new() { Content = "Oublier la clé Phiby", IsVisible = false };
     private readonly Button _send = new() { Content = "Envoyer", IsEnabled = false };
     private readonly Button _reset = new() { Content = "Nouvelle conversation", IsEnabled = false };
@@ -124,6 +125,8 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         Children.Add(_save);
         _connectOpenAi.Click += async (_, _) => await ConnectOpenAiAsync();
         Children.Add(_connectOpenAi);
+        _cancelOpenAi.Click += (_, _) => _authCancellation?.Cancel();
+        Children.Add(_cancelOpenAi);
         _forgetKey.Click += (_, _) => ForgetKey();
         Children.Add(_forgetKey);
         Children.Add(_status);
@@ -361,6 +364,8 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         _save.IsVisible = !openAi;
         _connectOpenAi.IsVisible = openAi;
         _connectOpenAi.IsEnabled = !_busy && _authCancellation is null;
+        _cancelOpenAi.IsVisible = openAi && _authCancellation is not null;
+        _provider.IsEnabled = !_busy && _authCancellation is null;
     }
 
     private void SaveSettings()

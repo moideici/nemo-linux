@@ -33,6 +33,7 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
     private readonly Button _chooseFolder = new() { Content = "Choisir le dossier de cours" };
     private readonly Button _clearFolder = new() { Content = "Oublier le dossier", IsEnabled = false };
     private readonly Button _send = new() { Content = "Demander à Jacob" };
+    private readonly Button _stopChat = new() { Content = "Arrêter Jacob", IsVisible = false };
     private bool _busy;
 
     public LinuxJacobPanel(AppConfig config)
@@ -93,6 +94,7 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         Children.Add(_detail);
         _plan.Click += async (_, _) => await HandleAsync(new JacobCommand.PlanAsk(_runtime.Engine.SelectedId ?? ""));
         _send.Click += async (_, _) => await SendAsync();
+        _stopChat.Click += async (_, _) => await _runtime.Engine.HandleAsync(new JacobCommand.Stop());
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actions.Children.Add(_plan);
         foreach (var (label, status) in new[]
@@ -116,6 +118,7 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         Children.Add(new ScrollViewer { Content = _transcript, Height = 180 });
         Children.Add(_question);
         actions.Children.Add(_send);
+        actions.Children.Add(_stopChat);
         _runtime.Engine.Changed += Render;
         _runtime.Engine.ChatChanged += _ => Dispatcher.UIThread.Post(Render);
         _runtime.StatusChanged += value => Dispatcher.UIThread.Post(() => _status.Text = value);
@@ -220,6 +223,9 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         if (!Dispatcher.UIThread.CheckAccess()) { Dispatcher.UIThread.Post(Render); return; }
         var engine = _runtime.Engine;
         var view = engine.View();
+        _stopChat.IsVisible = engine.ChatBusy;
+        _stopChat.IsEnabled = engine.ChatBusy;
+        _send.IsEnabled = !_busy && !engine.ChatBusy;
         _tasks.Children.Clear();
         foreach (var group in view.Entries.GroupBy(e => e.Group))
         {

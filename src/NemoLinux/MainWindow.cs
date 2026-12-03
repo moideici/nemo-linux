@@ -18,6 +18,8 @@ internal sealed class MainWindow : Window
     private readonly LinuxSessionStore _sessions = new();
     private readonly LinuxAutostartManager _autostart = new();
     private readonly LinuxNotificationService _notifications = new();
+    private readonly LinuxFocusSettingsStore _focusSettings = new();
+    private readonly LinuxSoftBlockMonitor _softBlock = new(new LinuxNotificationService());
     private readonly StackPanel _content = new() { Spacing = 12 };
     private readonly StackPanel _ecoleDirecteHost = new() { Spacing = 10 };
     private readonly StackPanel _jacobHost = new() { Spacing = 10 };
@@ -99,6 +101,7 @@ internal sealed class MainWindow : Window
         _sessionHost.Children.Add(_checkSession);
         _content.Children.Add(_sessionHost);
         _content.Children.Add(_scheduleNotice);
+        AddSoftBlockPanel();
         _content.Children.Add(new Border
         {
             Padding = new Thickness(16),
@@ -143,10 +146,16 @@ internal sealed class MainWindow : Window
         _schedulerTimer.Tick += async (_, _) =>
         {
             EvaluateSchedule();
+            await _softBlock.CheckAsync(_focusSettings.Load(), _sessions.Load(DateTimeOffset.Now), DateTimeOffset.Now, CancellationToken.None);
             if (_ecoleDirecteRuntime is null) return;
             try { await _ecoleDirecteRuntime.Service.TickAsync(CancellationToken.None); }
             catch (Exception ex) { SetStatus("Synchronisation ÉcoleDirecte en échec : " + ex.Message); }
         };
+        _softBlock.ReturnToNemoRequested += () => Dispatcher.UIThread.Post(() =>
+        {
+            WindowState = WindowState.Normal;
+            Activate();
+        });
     }
 
     private async Task ConnectAsync()
@@ -561,5 +570,38 @@ internal sealed class MainWindow : Window
             report
         }};
         _content.Children.Add(new Expander { Header = "Diagnostic Linux", Content = content, IsExpanded = false });
+    }
+
+    private void AddSoftBlockPanel()
+    {
+        var saved = _focusSettings.Load();
+        var enabled = new CheckBox { Content = "Activer les rappels doux pendant une séance", IsChecked = saved.Enabled };
+        var keywords = new TextBox
+        {
+            Text = string.Join(", ", saved.Keywords),
+            PlaceholderText = "Ex. Discord, YouTube",
+            AcceptsReturn = false
+        };
+        var save = new Button { Content = "Enregistrer le rappel" };
+        save.Click += (_, _) =>
+        {
+            try
+            {
+                _focusSettings.Save(enabled.IsChecked == true, keywords.Text);
+                SetStatus(enabled.IsChecked == true
+                    ? "Rappel doux activé pour les fenêtres indiquées pendant une séance. Tu peux toujours continuer à les utiliser."
+                    : "Rappel doux désactivé.");
+            }
+            catch (Exception ex) { SetStatus("Réglage du rappel impossible : " + ex.Message); }
+        };
+        var content = new StackPanel { Spacing = 8, Children =
+        {
+            new TextBlock { Text = "Omarchy/Hyprland uniquement. Nemo compare localement les mots-clés avec le nom de la fenêtre active pendant une séance et affiche au plus un rappel toutes les 10 minutes. Aucune fenêtre n'est fermée, déplacée ou bloquée; fermer la notification permet de continuer." , TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+            enabled,
+            new TextBlock { Text = "Noms d'applications ou mots-clés dans le titre (séparés par des virgules)" },
+            keywords,
+            save
+        }};
+        _content.Children.Add(new Expander { Header = "Blocage léger · rappel de concentration", Content = content, IsExpanded = false });
     }
 }

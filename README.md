@@ -10,6 +10,8 @@ This repository starts the Linux port as a separate desktop application. The Win
 
 The Windows app's study, AI assistant, focus controls, screen lock, updater and privileged host-file integrations are not all available in this repository yet. The Linux app does not claim to make a desktop-wide lock or prevent bypassing the app.
 
+During a study session, Omarchy/Hyprland users can optionally enable **Blocage léger** and provide their own application/window keywords. Nemo checks the active window locally and sends a gentle reminder no more than once every ten minutes. Closing the notification continues normally; Nemo never closes or moves the other window. This setting is off by default and stores its keyword list in a private local config file.
+
 ## Run from source
 
 - .NET 10 SDK

@@ -49,6 +49,13 @@ internal static class LinuxScheduledSessionRunner
             var plan = await api.GetPlanAsync(7, ct).ConfigureAwait(false);
             var now = DateTimeOffset.Now;
             var action = SessionScheduler.Decide(plan, now, now, state.Handled, state.Warned, new SchedulerOptions { LockEnabled = false });
+            if (LinuxScheduledSessionPolicy.ShouldNotifyUpcoming(action.Kind, action.Session))
+            {
+                var upcoming = action.Session!;
+                state.MarkWarned(upcoming.Id, now);
+                new LinuxNotificationService().Notify("Créneau Nemo proche", LinuxScheduledSessionPolicy.UpcomingReminder(upcoming));
+                return;
+            }
             if (action.Kind != ActionKind.OfferStart || action.Session is not { } session ||
                 !LinuxScheduledSessionPolicy.ShouldStartAutomatically(session, now, true, state.AutomaticAttempted)) return;
 

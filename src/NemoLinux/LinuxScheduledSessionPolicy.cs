@@ -1,4 +1,5 @@
 using NemoPc.Core.Models;
+using NemoPc.Core.Scheduling;
 
 namespace NemoLinux;
 
@@ -13,4 +14,9 @@ internal static class LinuxScheduledSessionPolicy
         minutes = Math.Min(session.Minutes, remaining);
         return session.StartsAt <= now && minutes >= 5;
     }
+
+    public static bool ShouldNotifyUpcoming(ActionKind action, PlanSession? session) => action == ActionKind.Warn && session is not null;
+
+    public static string UpcomingReminder(PlanSession session) =>
+        $"{session.Label ?? "Révision"} commence à {session.StartsAt.ToLocalTime():HH:mm}.";
 }

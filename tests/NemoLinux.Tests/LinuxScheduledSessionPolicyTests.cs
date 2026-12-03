@@ -1,5 +1,6 @@
 using NemoLinux;
 using NemoPc.Core.Models;
+using NemoPc.Core.Scheduling;
 
 namespace NemoLinux.Tests;
 
@@ -42,6 +43,18 @@ public sealed class LinuxScheduledSessionPolicyTests
         Assert.False(LinuxScheduledSessionPolicy.ShouldStartAutomatically(session, now, enabled: false, attempted: new HashSet<string>()));
         Assert.True(LinuxScheduledSessionPolicy.ShouldStartAutomatically(session, now, enabled: true, attempted: new HashSet<string>()));
         Assert.False(LinuxScheduledSessionPolicy.ShouldStartAutomatically(session, now, enabled: true, attempted: new HashSet<string> { session.Id }));
+    }
+
+    [Fact]
+    public void Background_schedule_sends_one_pre_start_notice_when_scheduler_requests_warning()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var session = CreateSession(now.AddMinutes(4), now.AddMinutes(29), 25) with { Label = "Maths" };
+
+        Assert.True(LinuxScheduledSessionPolicy.ShouldNotifyUpcoming(ActionKind.Warn, session));
+        Assert.False(LinuxScheduledSessionPolicy.ShouldNotifyUpcoming(ActionKind.OfferStart, session));
+        Assert.False(LinuxScheduledSessionPolicy.ShouldNotifyUpcoming(ActionKind.Warn, null));
+        Assert.Contains("Maths", LinuxScheduledSessionPolicy.UpcomingReminder(session), StringComparison.Ordinal);
     }
 
     private static PlanSession CreateSession(DateTimeOffset start, DateTimeOffset end, int minutes) => new()

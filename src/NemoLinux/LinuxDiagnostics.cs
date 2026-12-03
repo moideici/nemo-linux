@@ -16,6 +16,7 @@ internal sealed record LinuxDiagnosticReport(
     string Dotnet,
     string DesktopSession,
     IReadOnlyList<LinuxDiagnosticCheck> Checks,
+    IReadOnlyList<LinuxDiagnosticEvent> RecentErrors,
     IReadOnlyList<string> PrivacyNotes);
 
 internal static class LinuxDiagnostics
@@ -49,9 +50,11 @@ internal static class LinuxDiagnostics
             RuntimeInformation.FrameworkDescription,
             session,
             checks,
+            LinuxDiagnosticLog.ReadRecent(),
             [
                 "Ce rapport ne contient ni jeton, ni clé IA, ni mot de passe.",
-                "Les adresses de serveur, identifiants scolaires, devoirs, fichiers et conversations ne sont pas inclus."
+                "Les adresses de serveur, identifiants scolaires, devoirs, fichiers et conversations ne sont pas inclus.",
+                "Le journal local conserve uniquement l'heure, une catégorie et le type d'exception; ni message, ni chemin, ni pile d'appel."
             ]);
     }
 

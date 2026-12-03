@@ -23,4 +23,28 @@ public sealed class LinuxDiagnosticsTests
         Assert.DoesNotContain("https://", json, StringComparison.OrdinalIgnoreCase);
         Assert.NotEmpty(report.Checks);
     }
+
+    [Fact]
+    public void Local_log_keeps_only_safe_exception_metadata()
+    {
+        using var temp = new TempDirectory();
+        var path = Path.Combine(temp.Path, "errors.jsonl");
+        LinuxDiagnosticLog.RecordFaultAt(path, "unhandled", new InvalidOperationException("Bearer access-private /home/student/private.txt"));
+
+        var stored = File.ReadAllText(path);
+        var recent = LinuxDiagnosticLog.ReadRecentFrom(path);
+
+        Assert.DoesNotContain("access-private", stored, StringComparison.Ordinal);
+        Assert.DoesNotContain("private.txt", stored, StringComparison.Ordinal);
+        Assert.Single(recent);
+        Assert.Equal("unhandled", recent[0].Area);
+        Assert.Equal(nameof(InvalidOperationException), recent[0].ExceptionType);
+    }
+
+    private sealed class TempDirectory : IDisposable
+    {
+        public TempDirectory() => Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "nemo-linux-diagnostic-tests", Guid.NewGuid().ToString("N"));
+        public string Path { get; }
+        public void Dispose() { if (Directory.Exists(Path)) Directory.Delete(Path, recursive: true); }
+    }
 }

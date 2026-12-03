@@ -24,7 +24,7 @@ From the repository root, run `dotnet run --project src/NemoLinux`. On first lau
 
 To install a self-contained publish for the current user, run `scripts/install-linux.sh <published-folder>` (for example `scripts/install-linux.sh work/publish-linux-x64`). It installs under `~/.local/opt/nemo-linux` and adds an Education menu entry; no root access is used. Uninstall with `scripts/uninstall-linux.sh`. This keeps settings and study state. `scripts/uninstall-linux.sh --purge-data` also removes local config/state files; Secret Service entries remain in the desktop keyring and can be removed from Nemo before uninstalling.
 
-For troubleshooting, expand **Diagnostic Linux**, generate the JSON report and save it from the file picker. It contains app/runtime/session information and checks for optional Linux commands and WebKit. It omits server addresses, identifiers, homework, files, conversations and credential values.
+For troubleshooting, expand **Diagnostic Linux**, generate the JSON report and save it from the file picker. It contains app/runtime/session information, checks for optional Linux commands and WebKit, and recent error types from a small private local log. The log omits exception messages and stack traces; the report omits server addresses, identifiers, homework, files, conversations and credential values.
 
 Each successful GitHub Actions run publishes a downloadable `nemo-linux-linux-x64` artifact for 14 days. Download and extract that artifact, then pass its folder to `scripts/install-linux.sh` to install it for your current Linux user.
 

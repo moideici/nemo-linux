@@ -23,6 +23,9 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
     private readonly TextBlock _courseFolderLabel = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly TextBox _question = new() { AcceptsReturn = true, MinHeight = 60, TextWrapping = TextWrapping.Wrap, PlaceholderText = "Demande un indice ou explique où tu bloques…" };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly ComboBox _assistantChoice = new() { Width = 260 };
+    private readonly Button _openSiteAssistant = new() { Content = "Ouvrir Claude / ChatGPT", IsVisible = false };
+    private readonly Button _forgetSiteAccount = new() { Content = "Oublier les sessions site", IsVisible = false };
     private readonly Button _plan = new() { Content = "Préparer un plan" };
     private readonly Button _finish = new() { Content = "J’ai fini" };
     private readonly Button _chooseReviewFile = new() { Content = "Choisir un fichier à relire" };
@@ -43,7 +46,30 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         _runtime = new LinuxJacobRuntime(config);
         Spacing = 10;
         Children.Add(new TextBlock { Text = "Jacob · devoirs", FontSize = 20, FontWeight = FontWeight.SemiBold });
-        Children.Add(new TextBlock { Text = "Jacob lit les devoirs Nemo et garde ici leur avancement local. Il utilise le fournisseur actif de Phiby : Gemini, Claude ou l’abonnement OpenAI. Il ne voit aucun fichier sans sélection explicite et ne capture pas l’écran sans ton autorisation.", TextWrapping = TextWrapping.Wrap });
+        Children.Add(new TextBlock { Text = "Jacob lit les devoirs Nemo et garde ici leur avancement local. Choisis le fournisseur actif de Phiby ou un site Claude/ChatGPT. Le site s’ouvre dans une fenêtre Nemo visible; Jacob n’approuve aucune demande d’accès à ta place.", TextWrapping = TextWrapping.Wrap });
+        _assistantChoice.Items.Add("Fournisseur actif de Phiby");
+        _assistantChoice.Items.Add("Site de Claude");
+        _assistantChoice.Items.Add("Site de ChatGPT");
+        _assistantChoice.SelectedIndex = _runtime.AssistantChoice switch { "claude-site" => 1, "chatgpt-site" => 2, _ => 0 };
+        _assistantChoice.SelectionChanged += (_, _) =>
+        {
+            var choice = _assistantChoice.SelectedIndex switch { 1 => "claude-site", 2 => "chatgpt-site", _ => "native" };
+            try
+            {
+                _runtime.SetAssistant(choice);
+                _openSiteAssistant.IsVisible = choice != "native";
+                _forgetSiteAccount.IsVisible = choice != "native";
+                _status.Text = choice == "native" ? "Jacob utilise le fournisseur actif de Phiby." : "Connecte-toi au site dans la fenêtre visible. La conversation et les réponses restent affichées chez le fournisseur.";
+            }
+            catch (Exception ex)
+            {
+                _assistantChoice.SelectedIndex = _runtime.AssistantChoice switch { "claude-site" => 1, "chatgpt-site" => 2, _ => 0 };
+                _status.Text = "Impossible d’enregistrer le fournisseur Jacob : " + ex.Message;
+            }
+        };
+        _openSiteAssistant.Click += async (_, _) => await _runtime.OpenSiteAsync();
+        _forgetSiteAccount.Click += async (_, _) => await ForgetSiteAccountAsync();
+        Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _assistantChoice, _openSiteAssistant, _forgetSiteAccount } });
         Children.Add(new TextBlock { Text = "Relecture : choisis explicitement un fichier; il n’est exposé qu’à la relecture. L’écran peut être autorisé pour le chat et les relectures. Les sources ne sont lues qu’à la demande ou au lancement explicite de la relecture.", TextWrapping = TextWrapping.Wrap });
         _autoReview.IsChecked = _runtime.AutoReview;
         _autoReview.Click += (_, _) =>
@@ -158,6 +184,29 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         Render();
     }
 
+    private async Task ForgetSiteAccountAsync()
+    {
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        if (owner is null) return;
+        var dialog = new Window { Title = "Oublier les sessions du site ?", Width = 440, Height = 190, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var content = new StackPanel { Margin = new Thickness(20), Spacing = 14 };
+        content.Children.Add(new TextBlock
+        {
+            Text = "Nemo va fermer ses fenêtres Claude/ChatGPT et supprimer les cookies, l'historique et les autres données de navigation enregistrés dans son profil privé. Cela ne déconnecte pas les autres navigateurs.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
+        var cancel = new Button { Content = "Annuler" };
+        cancel.Click += (_, _) => dialog.Close(false);
+        var confirm = new Button { Content = "Oublier les sessions" };
+        confirm.Click += (_, _) => dialog.Close(true);
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(confirm);
+        content.Children.Add(buttons);
+        dialog.Content = content;
+        if (await dialog.ShowDialog<bool>(owner) == true) await _runtime.ForgetSiteAccountAsync();
+    }
+
     private async Task ChooseReviewFileAsync()
     {
         var top = TopLevel.GetTopLevel(this);
@@ -244,6 +293,9 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
     {
         if (!Dispatcher.UIThread.CheckAccess()) { Dispatcher.UIThread.Post(Render); return; }
         var engine = _runtime.Engine;
+        _assistantChoice.IsEnabled = !_busy && !engine.ChatBusy;
+        _openSiteAssistant.IsEnabled = !_busy && !engine.ChatBusy;
+        _forgetSiteAccount.IsEnabled = !_busy && !engine.ChatBusy;
         var view = engine.View();
         var selected = view.Entries.FirstOrDefault(e => e.Item.Id == engine.SelectedId);
         _stopChat.IsVisible = engine.ChatBusy;

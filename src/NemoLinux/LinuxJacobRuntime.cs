@@ -1,6 +1,7 @@
 using NemoPc.Core.Ai;
 using NemoPc.Core.Assistants;
 using NemoPc.Core.Homework;
+using NemoPc.Core.Homework.Bridge;
 using NemoPc.Core.Storage;
 
 namespace NemoLinux;
@@ -19,7 +20,13 @@ internal sealed class LinuxJacobRuntime : IDisposable
     private readonly HomeworkService _homework;
     private JacobPrefs _prefs;
     private readonly NativeJacobAssistant _assistant;
+    private readonly IReadOnlyDictionary<string, IJacobAssistant> _siteAssistants;
     private readonly LinuxPhibyEnvironment _environment = new();
+    private readonly SiteExchange _siteExchange = new();
+    private readonly LinuxJacobSiteWindow _siteWindow;
+    private readonly PcBridgeExecutor _bridgeExecutor;
+    private PcBridgeClient? _bridge;
+    private string? _bridgeHalt;
 
     public JacobEngine Engine { get; }
     public event Action<string>? StatusChanged;
@@ -28,7 +35,13 @@ internal sealed class LinuxJacobRuntime : IDisposable
     public LinuxJacobRuntime(AppConfig config)
     {
         _config = config;
-        _prefs = JacobPrefs.Default with { Rights = JacobRights.None with { Courses = true }, AutoReview = _preferences.Load().AutoReview };
+        var savedPreferences = _preferences.Load();
+        _prefs = JacobPrefs.Default with
+        {
+            Rights = JacobRights.None with { Courses = true },
+            AutoReview = savedPreferences.AutoReview,
+            Assistant = savedPreferences.Assistant switch { "claude-site" => JacobSites.Claude, "chatgpt-site" => JacobSites.ChatGpt, _ => "auto" }
+        };
         var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
         var root = string.IsNullOrWhiteSpace(dataHome)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share")
@@ -42,8 +55,18 @@ internal sealed class LinuxJacobRuntime : IDisposable
         _notionMcp = new McpClient(_http, ChatGptConnector.McpUrl(config), name => name == "devoirs_pistes_revision");
         _homework = new HomeworkService(new McpHomeworkSource(_mcp), _store);
         _assistant = new NativeJacobAssistant(BuildAttempts, () => _prefs.Rights, _environment, () => _courseFolder, () => _mcp);
-        Engine = new JacobEngine(_homework, _store, () => _assistant, () => _prefs, update => _prefs = update(_prefs).Normalized(), new LinuxJacobHost(this),
+        _siteWindow = new LinuxJacobSiteWindow(SelectedSite);
+        _siteWindow.OnNeedsStudent += OnSiteNeedsStudent;
+        _siteWindow.OnNavigationBlocked += host => StatusChanged?.Invoke("Nemo a bloqué une navigation vers " + host + ", hors des domaines du fournisseur autorisés.");
+        _siteAssistants = JacobSites.All.ToDictionary(s => s.Id, s => (IJacobAssistant)new SiteJacobAssistant(s.Id, BridgeStatus, _siteWindow, _siteExchange,
+            () => _prefs.Rights, () => Directory.Exists(_courseFolder), question => Engine!.ItemOfPlanQuestion(question)));
+        Engine = new JacobEngine(_homework, _store, SelectedAssistant, () => _prefs, update => _prefs = update(_prefs).Normalized(), new LinuxJacobHost(this),
             () => DateTimeOffset.Now, AddNotionAsync);
+        _bridgeExecutor = new PcBridgeExecutor(() => _prefs.Rights, () => false,
+            permissions => LinuxPhibyToolSource.Create(_environment, permissions, () => _courseFolder), _siteExchange,
+            rights => new { jacob = Engine.BridgeState(rights), demandes = _siteExchange.Describe() }, LinuxBridgeImage.Shrink,
+            (who, what) => Engine.BridgeActivity(who, what));
+        UpdateBridge();
     }
 
     public string? ReviewFileName => _environment.Document?.Name;
@@ -52,12 +75,42 @@ internal sealed class LinuxJacobRuntime : IDisposable
     public bool FolderAllowed => _prefs.Rights.Folder;
     public string? CourseFolder => Directory.Exists(_courseFolder) ? _courseFolder : null;
     public bool AutoReview => _prefs.AutoReview;
+    public string AssistantChoice => _prefs.Assistant switch { JacobSites.Claude => JacobSites.Claude, JacobSites.ChatGpt => JacobSites.ChatGpt, _ => "native" };
+
+    public void SetAssistant(string choice)
+    {
+        var normalized = choice is JacobSites.Claude or JacobSites.ChatGpt ? choice : "native";
+        var prior = _prefs;
+        _prefs = _prefs with { Assistant = normalized == "native" ? "auto" : normalized };
+        try { SavePreferences(); }
+        catch { _prefs = prior; throw; }
+        _bridgeHalt = null;
+        UpdateBridge();
+        StatusChanged?.Invoke(normalized == "native" ? "Jacob utilise le fournisseur actif de Phiby." : "Jacob utilise le site sélectionné. Le pont Nemo se connecte en arrière-plan.");
+    }
+
+    public async Task OpenSiteAsync(CancellationToken ct = default)
+    {
+        try { await _siteWindow.OpenForStudentAsync(ct); }
+        catch (Exception ex) { StatusChanged?.Invoke("Impossible d’ouvrir le site de Jacob : " + ex.Message); }
+    }
+
+    public async Task ForgetSiteAccountAsync(CancellationToken ct = default)
+    {
+        Engine.CancelAll();
+        try
+        {
+            await _siteWindow.ForgetAccountAsync(ct);
+            StatusChanged?.Invoke("Les sessions Claude/ChatGPT enregistrées par Nemo ont été supprimées.");
+        }
+        catch (Exception ex) { StatusChanged?.Invoke("Impossible d’effacer les sessions du site : " + ex.Message); }
+    }
 
     public void SetAutoReview(bool enabled)
     {
         var prior = _prefs;
         _prefs = _prefs with { AutoReview = enabled };
-        try { _preferences.Save(new LinuxJacobPreferences(enabled)); }
+        try { SavePreferences(); }
         catch
         {
             _prefs = prior;
@@ -136,6 +189,63 @@ internal sealed class LinuxJacobRuntime : IDisposable
         return CreateAssistantAttempts(_phiby, _http);
     }
 
+    private IJacobAssistant SelectedAssistant() => _siteAssistants.TryGetValue(_prefs.Assistant, out var site) ? site : _assistant;
+
+    private AssistantSite SelectedSite() => _prefs.Assistant == JacobSites.ChatGpt ? AssistantSite.ChatGpt : AssistantSite.Claude;
+
+    private (bool Ready, string? Problem) BridgeStatus()
+    {
+        if (_bridgeHalt is { Length: > 0 } halt) return (false, halt);
+        return _bridge?.State == BridgeState.Connected
+            ? (true, null)
+            : (false, _bridge?.Problem ?? "Connexion au pont Nemo en cours. Vérifie que le compte Nemo est relié et que le serveur accepte le pont.");
+    }
+
+    private void SavePreferences() => _preferences.Save(new LinuxJacobPreferences(_prefs.AutoReview, AssistantChoice));
+
+    private void UpdateBridge()
+    {
+        var siteSelected = _prefs.Assistant is JacobSites.Claude or JacobSites.ChatGpt;
+        if (!siteSelected)
+        {
+            _bridge?.Dispose();
+            _bridge = null;
+            _siteWindow.Close();
+            return;
+        }
+        if (_bridge is not null || _bridgeHalt is not null) return;
+        var uri = PcBridgeProtocol.BridgeUri(_config.ServerUrl);
+        var client = new PcBridgeClient(ct => PcBridgeClient.ConnectAsync(uri, _config.Token, ct),
+            (call, ct) => _bridgeExecutor.ExecuteAsync(call, ct), () => PcBridgeProtocol.Hello(_prefs.Rights, locked: false));
+        client.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => OnBridgeChanged(client));
+        _bridge = client;
+        client.Start();
+    }
+
+    private void OnBridgeChanged(PcBridgeClient client)
+    {
+        if (!ReferenceEquals(client, _bridge)) return;
+        if (client.State is BridgeState.Refused or BridgeState.Replaced)
+        {
+            _bridgeHalt = client.Problem ?? "Le serveur a fermé le pont Nemo.";
+            _bridge = null;
+            client.Dispose();
+        }
+        StatusChanged?.Invoke(BridgeStatus().Ready ? "Pont Nemo connecté pour Jacob." : BridgeStatus().Problem ?? "Pont Nemo indisponible.");
+    }
+
+    private void OnSiteNeedsStudent(SiteNeed why, string site)
+    {
+        var message = why switch
+        {
+            SiteNeed.Permission => site + " demande une autorisation. Vérifie sa demande dans la fenêtre ouverte; Nemo ne valide rien à ta place.",
+            SiteNeed.SignIn => "Connecte-toi à " + site + " dans la fenêtre Jacob, puis relance ta demande si nécessaire.",
+            _ => "Jacob n’arrive pas à lire la réponse de " + site + ". Vérifie sa fenêtre."
+        };
+        Engine.SiteNeedsStudent(message);
+        StatusChanged?.Invoke(message);
+    }
+
     internal static IReadOnlyList<BuildAttempt> CreateAssistantAttempts(LinuxPhibySettingsStore settings, HttpClient http)
     {
         var account = settings.Load();
@@ -157,6 +267,8 @@ internal sealed class LinuxJacobRuntime : IDisposable
     public void Dispose()
     {
         Engine.CancelAll();
+        _bridge?.Dispose();
+        _siteWindow.Dispose();
         _http.Dispose();
         _phiby.Dispose();
     }

@@ -2,7 +2,10 @@ using System.Text.Json;
 
 namespace NemoLinux;
 
-internal sealed record LinuxJacobPreferences(bool AutoReview = false);
+internal sealed record LinuxJacobPreferences(bool AutoReview = false, string Assistant = "native")
+{
+    public LinuxJacobPreferences Normalized() => this with { Assistant = Assistant is "claude-site" or "chatgpt-site" ? Assistant : "native" };
+}
 
 internal sealed class LinuxJacobPreferencesStore
 {
@@ -17,7 +20,7 @@ internal sealed class LinuxJacobPreferencesStore
         try
         {
             if (!File.Exists(_path)) return new LinuxJacobPreferences();
-            return JsonSerializer.Deserialize<LinuxJacobPreferences>(File.ReadAllText(_path)) ?? new LinuxJacobPreferences();
+            return (JsonSerializer.Deserialize<LinuxJacobPreferences>(File.ReadAllText(_path)) ?? new LinuxJacobPreferences()).Normalized();
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return new LinuxJacobPreferences(); }
     }
@@ -28,7 +31,7 @@ internal sealed class LinuxJacobPreferencesStore
         Directory.CreateDirectory(directory);
         SetDirectoryPermissions(directory);
         var temp = _path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(preferences));
+        File.WriteAllText(temp, JsonSerializer.Serialize(preferences.Normalized()));
         SetFilePermissions(temp);
         File.Move(temp, _path, overwrite: true);
         SetFilePermissions(_path);

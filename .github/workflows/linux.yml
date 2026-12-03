@@ -20,20 +20,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Build Linux desktop app
-        run: dotnet build src/NemoLinux/NemoLinux.csproj -c Release
-      - name: Publish self-contained Linux x64 app
-        run: dotnet publish src/NemoLinux/NemoLinux.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/nemo-linux
-      - name: Smoke test current-user install and uninstall
-        run: bash scripts/smoke-install-linux.sh artifacts/nemo-linux
-      - name: Run portable core tests
-        run: dotnet test tests/NemoPc.Tests/NemoPc.Tests.csproj -c Release --settings tests/linux.runsettings
-      - name: Test Linux settings and secret handling
-        run: dotnet test tests/NemoLinux.Tests/NemoLinux.Tests.csproj -c Release
+      - name: Run AI-readable Linux verification
+        run: ./scripts/test-linux.py --report artifacts/nemo-linux-test-report.json --publish-output artifacts/nemo-linux
       - name: Upload the self-contained Linux build
         uses: actions/upload-artifact@v4
         with:
           name: nemo-linux-linux-x64
-          path: artifacts/nemo-linux/
+          path: |
+            artifacts/nemo-linux/
+            artifacts/nemo-linux-test-report.json
           if-no-files-found: error
           retention-days: 14

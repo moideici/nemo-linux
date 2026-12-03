@@ -76,6 +76,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, default=Path("nemo-linux-test-report.json"),
                         help="JSON report destination (default: ./nemo-linux-test-report.json)")
+    parser.add_argument("--publish-output", type=Path,
+                        help="Keep the self-contained Linux x64 publish in this directory instead of temporary storage")
     options = parser.parse_args()
 
     if not sys.platform.startswith("linux"):
@@ -101,7 +103,9 @@ def main() -> int:
                                                            "--results-directory", str(linux_results),
                                                            "--logger", f"trx;LogFileName={linux_trx.name}"], linux_trx))
 
-        publish_dir = temp / "publish"
+        publish_dir = options.publish_output.expanduser().resolve() if options.publish_output else temp / "publish"
+        if options.publish_output:
+            publish_dir.mkdir(parents=True, exist_ok=True)
         publish_args = [DOTNET, "publish", "src/NemoLinux/NemoLinux.csproj", "-c", "Release", "-r", "linux-x64",
                         "--self-contained", "true", "-p:PublishSingleFile=true", "-o", str(publish_dir)]
         publish = run_step("self_contained_linux_x64_publish", publish_args)

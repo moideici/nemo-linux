@@ -32,8 +32,8 @@ This status records what has actually been implemented in the Linux repository. 
 | --- | --- |
 | Full onboarding and account management | Link-code onboarding and manual token entry are implemented; settings migration, assistant account setup and richer account/settings controls remain |
 | Scheduled-session runtime | Implemented for reliable active plan slots through a user-level timer; confirm service activation, browser launch and keyring access on Omarchy, then validate full live session lifecycle and server synchronization |
-| Desktop lock and recovery | The Windows forced desktop lock is intentionally not ported. Linux provides opt-in, dismissible focus reminders and explicit resume; confirm the desired behavior change and recovery flow on Omarchy |
-| Focus enforcement | Website blocking and broader controls remain absent; Linux implements only the opt-in gentle Hyprland reminder described above |
+| Desktop lock and recovery | The Windows forced desktop lock is intentionally replaced, per user direction, with opt-in dismissible focus reminders and explicit resume. Omarchy recovery behavior still needs runtime validation |
+| Focus enforcement | Website blocking and broader controls remain absent by design; the user requested a present but gentle blocker, implemented as the opt-in Hyprland reminder described above |
 | AI assistants | Complete Phiby settings and richer Jacob interactions; validate OpenAI subscription login, embedded browser and permissions on Omarchy |
 | School and homework tools | Validate Jacob against a live ÉcoleDirecte/Nemo account; verify notification actions on Omarchy and port remaining site integrations |
 | Desktop integration | Tray, theme/accessibility details and richer diagnostic log content |
@@ -47,6 +47,6 @@ The requested final test is a complete Nemo workflow on Omarchy with no unhandle
 1. Install, launch, quit, update and uninstall Nemo without elevated permissions or stale files.
 2. Connect and restart; confirm the account, settings and secrets remain available without exposing the token in plaintext.
 3. Load the schedule, start each supported review/session flow, close/reopen Nemo, and confirm resume/state behavior.
-4. Exercise every Windows Nemo feature listed above or explicitly mark a user-approved Linux behavior change.
+4. Exercise every Windows Nemo feature listed above or explicitly mark a user-approved Linux behavior change. The reduced focus reminder in place of a forced desktop lock is already an approved change.
 5. Test normal use, missing network, expired credentials, locked/missing keyring, app crash/restart, Wayland and XWayland; no unhandled exception or unrecoverable desktop state.
 6. Pass the Linux CI suite and perform the full end-to-end run on Omarchy itself.

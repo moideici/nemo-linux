@@ -43,7 +43,7 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         _runtime = new LinuxJacobRuntime(config);
         Spacing = 10;
         Children.Add(new TextBlock { Text = "Jacob · devoirs", FontSize = 20, FontWeight = FontWeight.SemiBold });
-        Children.Add(new TextBlock { Text = "Jacob lit les devoirs Nemo et garde ici leur avancement local. Il réutilise la clé Gemini ou Claude de Phiby. Il ne voit aucun fichier sans sélection explicite et ne capture pas l’écran sans ton autorisation.", TextWrapping = TextWrapping.Wrap });
+        Children.Add(new TextBlock { Text = "Jacob lit les devoirs Nemo et garde ici leur avancement local. Il utilise le fournisseur actif de Phiby : Gemini, Claude ou l’abonnement OpenAI. Il ne voit aucun fichier sans sélection explicite et ne capture pas l’écran sans ton autorisation.", TextWrapping = TextWrapping.Wrap });
         Children.Add(new TextBlock { Text = "Relecture : choisis explicitement un fichier; il n’est exposé qu’à la relecture. L’écran peut être autorisé pour le chat et les relectures. Les sources ne sont lues qu’à la demande ou au lancement explicite de la relecture.", TextWrapping = TextWrapping.Wrap });
         _autoReview.IsChecked = _runtime.AutoReview;
         _autoReview.Click += (_, _) =>

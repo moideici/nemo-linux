@@ -47,6 +47,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private readonly Button _verifyProvider = new() { Content = "Tester la connexion du fournisseur", IsVisible = false };
     private readonly Button _forgetKey = new() { Content = "Oublier la clé Phiby", IsVisible = false };
     private readonly Button _send = new() { Content = "Envoyer", IsEnabled = false };
+    private readonly Button _stop = new() { Content = "Arrêter Phiby", IsVisible = false };
     private readonly Button _reset = new() { Content = "Nouvelle conversation", IsEnabled = false };
     private LinuxPhibyAccount? _account;
     private PhibyChat _chat = new([]);
@@ -55,6 +56,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private bool _busy;
     private bool _browserAttached;
     private CancellationTokenSource? _authCancellation;
+    private CancellationTokenSource? _chatCancellation;
     private McpClient? _nemoMcp;
     private PhibyWebTools _webTools = null!;
 
@@ -140,8 +142,10 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         Children.Add(_question);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         _send.Click += async (_, _) => await SendAsync();
+        _stop.Click += (_, _) => _chatCancellation?.Cancel();
         _reset.Click += (_, _) => ResetConversation();
         actions.Children.Add(_send);
+        actions.Children.Add(_stop);
         actions.Children.Add(_reset);
         Children.Add(actions);
         _chat = CreateChat();
@@ -472,6 +476,8 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private void UpdateActions()
     {
         _send.IsEnabled = _account is not null && !_busy;
+        _stop.IsVisible = _busy;
+        _stop.IsEnabled = _busy && _chatCancellation is { IsCancellationRequested: false };
         _reset.IsEnabled = _account is not null && !_busy;
         _save.IsEnabled = !_busy;
         _forgetKey.IsVisible = _account is not null;
@@ -491,12 +497,13 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         }
 
         _busy = true;
+        var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        _chatCancellation = cts;
         UpdateActions();
         _question.Text = "";
         _transcript.Text += $"Toi : {text}\nPhiby : ";
         var answer = new StringBuilder();
         _status.Text = "Phiby réfléchit…";
-        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         try
         {
             ILlmClient client = _store.CreateClient(_http, _account);
@@ -545,6 +552,11 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             }, cts.Token);
             _status.Text = "Réponse terminée.";
         }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            _status.Text = "Réponse Phiby arrêtée.";
+            _transcript.Text += "\n";
+        }
         catch (Exception ex)
         {
             _status.Text = "Phiby n'a pas pu répondre : " + ex.Message;
@@ -553,6 +565,8 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         finally
         {
             if (answer.Length > 0) _transcript.Text += "\n\n";
+            if (ReferenceEquals(_chatCancellation, cts)) _chatCancellation = null;
+            cts.Dispose();
             _busy = false;
             UpdateActions();
         }
@@ -602,6 +616,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     public void Dispose()
     {
         _authCancellation?.Cancel();
+        _chatCancellation?.Cancel();
         _store.Dispose();
         _http.Dispose();
     }

@@ -163,12 +163,14 @@ public static class LockHeartbeat
     }
 
     /// <summary>Envoie tout de suite, puis toutes les <paramref name="interval"/> (60 s par défaut) jusqu'à l'annulation de <paramref name="ct"/>.</summary>
-    public static async Task RunAsync(NemoApiClient api, string sessionId, string deviceId, CancellationToken ct, TimeSpan? interval = null)
+    public static async Task RunAsync(NemoApiClient api, string sessionId, string deviceId, CancellationToken ct, TimeSpan? interval = null,
+        Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
+        delay ??= (span, token) => Task.Delay(span, token);
         while (!ct.IsCancellationRequested)
         {
             await SendAsync(api, sessionId, deviceId).ConfigureAwait(false);
-            try { await Task.Delay(interval ?? Interval, ct).ConfigureAwait(false); }
+            try { await delay(interval ?? Interval, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
         }
     }

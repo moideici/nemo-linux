@@ -71,14 +71,16 @@ public class WatchdogTests
         Assert.Contains("\"device\":\"pc\"", handler.Calls[0].Body);
 
         using var cts = new CancellationTokenSource();
-        var loop = LockHeartbeat.RunAsync(api, "s1", "pc-1", cts.Token, TimeSpan.FromMilliseconds(30));
-        await Task.Delay(200);
-        cts.Cancel();
+        var waits = 0;
+        Task Delay(TimeSpan _, CancellationToken __)
+        {
+            if (Interlocked.Increment(ref waits) >= 3) cts.Cancel();
+            return Task.CompletedTask;
+        }
+        var loop = LockHeartbeat.RunAsync(api, "s1", "pc-1", cts.Token, TimeSpan.FromMilliseconds(30), Delay);
         await loop; // se termine proprement
         var sent = handler.Calls.Count;
-        Assert.True(sent >= 3, $"au moins 3 envois attendus, {sent}");
-        await Task.Delay(100);
-        Assert.Equal(sent, handler.Calls.Count);
+        Assert.Equal(1 + 3, sent); // appel initial + trois battements déterministes
         Assert.Equal(60, LockHeartbeat.Interval.TotalSeconds);
     }
 

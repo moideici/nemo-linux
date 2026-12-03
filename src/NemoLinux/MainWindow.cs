@@ -27,6 +27,7 @@ internal sealed class MainWindow : Window
     private readonly LinuxPhibyPanel _phibyPanel = new();
     private readonly List<Button> _reviewListButtons = [];
     private readonly Border _planHost = new();
+    private readonly Border _dashboardHost = new();
     private readonly StackPanel _sessionHost = new() { Spacing = 8 };
     private readonly TextBlock _status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly TextBlock _scheduleNotice = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
@@ -78,6 +79,12 @@ internal sealed class MainWindow : Window
         _disconnect = new Button { Content = "Déconnecter et supprimer le jeton", IsVisible = false };
         _disconnect.Click += (_, _) => Disconnect();
         _content.Children.Add(_disconnect);
+        _dashboardHost.Padding = new Thickness(14);
+        _dashboardHost.CornerRadius = new CornerRadius(8);
+        _dashboardHost.BorderThickness = new Thickness(1);
+        _dashboardHost.BorderBrush = Avalonia.Media.Brushes.Gray;
+        _dashboardHost.Child = new TextBlock { Text = "Mon espace · les chiffres apparaîtront après la première synchronisation.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        _content.Children.Add(_dashboardHost);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         _sync.Click += async (_, _) => await RefreshAsync();
         _review.Click += async (_, _) => await StartReviewAsync();
@@ -194,10 +201,26 @@ internal sealed class MainWindow : Window
         try
         {
             SetStatus("Chargement du planning et des révisions…");
-            var (plan, review) = await WithApiAsync(async api => (await api.GetPlanAsync(7), await api.GetReviewTodayAsync()));
+            var (plan, review, overview) = await WithApiAsync(async api =>
+            {
+                var currentPlan = await api.GetPlanAsync(7);
+                var currentReview = await api.GetReviewTodayAsync();
+                Overview? currentOverview;
+                try { currentOverview = await api.GetOverviewAsync(); }
+                catch (NemoApiException ex) when (ex.Status == 404) { currentOverview = null; }
+                catch (NemoApiException) { currentOverview = null; }
+                return (currentPlan, currentReview, currentOverview);
+            });
             _plan = plan;
             _planObtainedAt = DateTimeOffset.Now;
             RenderPlan(plan, review);
+            _dashboardHost.Child = new TextBlock
+            {
+                Text = overview is null
+                    ? "Mon espace · les chiffres ne sont pas disponibles sur ce serveur Nemo pour l'instant. Le planning et les révisions restent utilisables."
+                    : LinuxDashboardPresenter.Build(overview, DateTimeOffset.Now),
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap
+            };
             EvaluateSchedule();
             SetStatus(plan.Reliable ? "Planning synchronisé." : plan.ReliableMessage ?? "Planning reçu, mais signalé comme non fiable par le serveur.");
         }

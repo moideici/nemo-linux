@@ -22,8 +22,9 @@ internal sealed class MainWindow : Window
     private readonly LinuxNotificationService _notifications = new();
     private readonly LinuxFocusSettingsStore _focusSettings = new();
     private readonly LinuxSoftBlockMonitor _softBlock = new(new LinuxNotificationService());
-    private readonly StackPanel _content = new() { Spacing = 12 };
-    private readonly ScrollViewer _mainScrollViewer = new() { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+    private readonly StackPanel _homeContent = new() { Spacing = 12 };
+    private readonly StackPanel _settingsContent = new() { Spacing = 12 };
+    private readonly StackPanel _phibyContent = new() { Spacing = 12 };
     private readonly StackPanel _ecoleDirecteHost = new() { Spacing = 10 };
     private readonly StackPanel _jacobHost = new() { Spacing = 10 };
     private readonly LinuxPhibyPanel _phibyPanel = new();
@@ -79,58 +80,58 @@ internal sealed class MainWindow : Window
         var header = new StackPanel { Spacing = 4 };
         header.Children.Add(new TextBlock { Text = "nemo", FontSize = 34, FontWeight = Avalonia.Media.FontWeight.Bold });
         header.Children.Add(new TextBlock { Text = "Planning et révisions", FontSize = 16 });
-        _content.Children.Add(header);
-        _content.Children.Add(new Border { Height = 1, Background = Avalonia.Media.Brushes.Gray, Margin = new Thickness(0, 4) });
-        _content.Children.Add(_connectionTitle);
-        _content.Children.Add(_connectionHint);
-        _content.Children.Add(_linkHint);
-        _content.Children.Add(_linkCode);
+        _homeContent.Children.Add(header);
+        _homeContent.Children.Add(new Border { Height = 1, Background = Avalonia.Media.Brushes.Gray, Margin = new Thickness(0, 4) });
+        _settingsContent.Children.Add(_connectionTitle);
+        _settingsContent.Children.Add(_connectionHint);
+        _settingsContent.Children.Add(_linkHint);
+        _settingsContent.Children.Add(_linkCode);
         _linkAccount.Click += async (_, _) => await LinkAccountAsync();
-        _content.Children.Add(_linkAccount);
-        _content.Children.Add(_manualLinkHint);
-        _content.Children.Add(_server);
-        _content.Children.Add(_token);
+        _settingsContent.Children.Add(_linkAccount);
+        _settingsContent.Children.Add(_manualLinkHint);
+        _settingsContent.Children.Add(_server);
+        _settingsContent.Children.Add(_token);
         _autostartToggle.IsVisible = OperatingSystem.IsLinux();
         _autostartToggle.IsChecked = _autostart.IsEnabled;
         _autostartToggle.Click += (_, _) => UpdateAutostart();
-        _content.Children.Add(_autostartToggle);
-        _content.Children.Add(new TextBlock { Text = "Apparence" });
+        _settingsContent.Children.Add(_autostartToggle);
+        _settingsContent.Children.Add(new TextBlock { Text = "Apparence" });
         _appearanceChoice.Items.Add("Selon le système");
         _appearanceChoice.Items.Add("Clair");
         _appearanceChoice.Items.Add("Sombre");
         _appearanceChoice.SelectedIndex = _appearance.Load() switch { "light" => 1, "dark" => 2, _ => 0 };
         _appearanceChoice.SelectionChanged += (_, _) => UpdateAppearance();
-        _content.Children.Add(_appearanceChoice);
+        _settingsContent.Children.Add(_appearanceChoice);
         _connect.Click += async (_, _) => await ConnectAsync();
-        _content.Children.Add(_connect);
+        _settingsContent.Children.Add(_connect);
         _disconnect = new Button { Content = "Déconnecter et supprimer le jeton", IsVisible = false };
         _disconnect.Click += (_, _) => Disconnect();
-        _content.Children.Add(_disconnect);
+        _settingsContent.Children.Add(_disconnect);
         _dashboardHost.Padding = new Thickness(14);
         _dashboardHost.CornerRadius = new CornerRadius(8);
         _dashboardHost.BorderThickness = new Thickness(1);
         _dashboardHost.BorderBrush = Avalonia.Media.Brushes.Gray;
         _dashboardHost.Child = new TextBlock { Text = "Mon espace · les chiffres apparaîtront après la première synchronisation.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        _content.Children.Add(_dashboardHost);
+        _homeContent.Children.Add(_dashboardHost);
         var durationOptions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
         durationOptions.Children.Add(new TextBlock { Text = "Durée de séance", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
         foreach (var duration in LinuxStudySessionOptions.Durations) _sessionDuration.Items.Add(duration);
         _sessionDuration.SelectedIndex = 1;
         _sessionDuration.SelectionChanged += (_, _) => _startSession.Content = $"Démarrer une séance de {SelectedSessionMinutes()} min";
         durationOptions.Children.Add(_sessionDuration);
-        _content.Children.Add(durationOptions);
-        _content.Children.Add(new TextBlock { Text = "Matière ou thème (facultatif)" });
-        _content.Children.Add(_sessionTopic);
-        _content.Children.Add(new TextBlock { Text = "Ce que tu as vu en cours (facultatif)" });
+        _homeContent.Children.Add(durationOptions);
+        _homeContent.Children.Add(new TextBlock { Text = "Matière ou thème (facultatif)" });
+        _homeContent.Children.Add(_sessionTopic);
+        _homeContent.Children.Add(new TextBlock { Text = "Ce que tu as vu en cours (facultatif)" });
         _sessionNotes.TextChanged += (_, _) => { if (_sessionNotes.IsFocused) _sessionNotesEdited = true; };
-        _content.Children.Add(_sessionNotes);
-        _content.Children.Add(new TextBlock
+        _homeContent.Children.Add(_sessionNotes);
+        _homeContent.Children.Add(new TextBlock
         {
             Text = "Le cahier de texte peut préremplir ces notes. Elles restent ici jusqu'à ce que tu demandes à Phiby de préparer la séance.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap
         });
         _prepareWithPhiby.Click += async (_, _) => await _phibyPanel.AskForStudyAsync(SelectedSessionMinutes(), _sessionTopic.Text, _sessionNotes.Text);
-        _content.Children.Add(_prepareWithPhiby);
+        _homeContent.Children.Add(_prepareWithPhiby);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         _sync.Click += async (_, _) => await RefreshAsync();
         _review.Click += async (_, _) => await StartReviewAsync();
@@ -138,24 +139,23 @@ internal sealed class MainWindow : Window
         actions.Children.Add(_sync);
         actions.Children.Add(_review);
         actions.Children.Add(_startSession);
-        _content.Children.Add(actions);
-        _content.Children.Add(_planHost);
+        _homeContent.Children.Add(actions);
+        _homeContent.Children.Add(_planHost);
         _startPlannedSession.Click += async (_, _) => await StartPlannedSessionAsync();
         _autoStartPlannedSessions.IsChecked = _scheduleState.AutoStartPlannedSessions;
         _autoStartPlannedSessions.Click += async (_, _) => await UpdatePlannedAutoStartAsync();
-        _content.Children.Add(_autoStartPlannedSessions);
+        _homeContent.Children.Add(_autoStartPlannedSessions);
         _backgroundReminders.IsChecked = _scheduleState.BackgroundReminders;
         _backgroundReminders.Click += async (_, _) => await UpdateBackgroundRemindersAsync();
-        _content.Children.Add(_backgroundReminders);
-        _content.Children.Add(_startPlannedSession);
+        _homeContent.Children.Add(_backgroundReminders);
+        _homeContent.Children.Add(_startPlannedSession);
         _resumeSession.Click += (_, _) => ResumeSession();
         _checkSession.Click += async (_, _) => await CheckSessionAsync();
         _sessionHost.Children.Add(_resumeSession);
         _sessionHost.Children.Add(_checkSession);
-        _content.Children.Add(_sessionHost);
-        _content.Children.Add(_scheduleNotice);
-        AddSoftBlockPanel();
-        _content.Children.Add(new Border
+        _homeContent.Children.Add(_sessionHost);
+        _homeContent.Children.Add(_scheduleNotice);
+        _phibyContent.Children.Add(new Border
         {
             Padding = new Thickness(16),
             CornerRadius = new CornerRadius(8),
@@ -163,14 +163,17 @@ internal sealed class MainWindow : Window
             BorderBrush = Avalonia.Media.Brushes.Gray,
             Child = _phibyPanel
         });
-        _content.Children.Add(_ecoleDirecteHost);
-        _content.Children.Add(_jacobHost);
-        _content.Children.Add(_status);
+        var tabs = new TabControl();
+        tabs.Items.Add(new TabItem { Header = "Accueil", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _homeContent } });
+        tabs.Items.Add(new TabItem { Header = "ÉcoleDirecte", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _ecoleDirecteHost } });
+        tabs.Items.Add(new TabItem { Header = "Phiby", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _phibyContent } });
+        tabs.Items.Add(new TabItem { Header = "Jacob", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _jacobHost } });
+        tabs.Items.Add(new TabItem { Header = "Réglages", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _settingsContent } });
+        _homeContent.Children.Add(_status);
         AddDiagnosticsPanel();
-        _mainScrollViewer.Content = _content;
-        Content = _mainScrollViewer;
-        _phibyPanel.BringPhibyIntoViewRequested += () => Dispatcher.UIThread.Post(() =>
-            _mainScrollViewer.Offset = new Vector(0, Math.Max(0, _mainScrollViewer.Extent.Height - _mainScrollViewer.Viewport.Height)));
+        AddSoftBlockPanel();
+        Content = tabs;
+        _phibyPanel.BringPhibyIntoViewRequested += () => Dispatcher.UIThread.Post(() => tabs.SelectedIndex = 2);
 
         try
         {
@@ -785,7 +788,7 @@ internal sealed class MainWindow : Window
             actions,
             report
         }};
-        _content.Children.Add(new Expander { Header = "Diagnostic Linux", Content = content, IsExpanded = false });
+        _settingsContent.Children.Add(new Expander { Header = "Diagnostic Linux", Content = content, IsExpanded = false });
     }
 
     private void AddSoftBlockPanel()
@@ -818,6 +821,6 @@ internal sealed class MainWindow : Window
             keywords,
             save
         }};
-        _content.Children.Add(new Expander { Header = "Blocage léger · rappel de concentration", Content = content, IsExpanded = false });
+        _settingsContent.Children.Add(new Expander { Header = "Blocage léger · rappel de concentration", Content = content, IsExpanded = false });
     }
 }

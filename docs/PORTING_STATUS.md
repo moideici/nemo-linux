@@ -7,7 +7,7 @@ This status records what has actually been implemented in the Linux repository. 
 | Area | Linux status | Evidence |
 | --- | --- | --- |
 | Shared domain/API | NemoPc.Core copied from upstream `b00b8f45e68ae491b1a1bcfa812325d6733f1e23`, retargeted to .NET 10 | Linux build and 1,552 portable tests pass |
-| Desktop shell | New Avalonia window; default Linux X11 backend (XWayland on Wayland sessions) | Linux Release build passes; process starts in Kali WSLg |
+| Desktop shell | Avalonia window with Home, ÉcoleDirecte, Phiby, Jacob and Settings tabs; default Linux X11 backend (XWayland on Wayland sessions) | Linux Release build passes; process starts in Kali WSLg |
 | Server connection | Link a PC with a one-time code from Nemo settings, or enter an HTTPS server URL and access token manually | Reuses the shared `LinkCode` redemption and API client; tokens stay in the Linux keyring. No live account credentials were used for this validation |
 | Credential storage | Token stored through `secret-tool` / Secret Service; settings JSON stores only the keyring item id; config file permissions are restricted | Linux settings tests pass on Windows and Kali Linux |
 | Account logout | Explicit disconnect removes the saved settings and token from Secret Service and clears the local resume record | Linux settings tests verify config and keyring removal |
@@ -36,7 +36,7 @@ This status records what has actually been implemented in the Linux repository. 
 | Desktop lock and recovery | The Windows forced desktop lock is intentionally replaced, per user direction, with opt-in dismissible focus reminders and explicit resume. Omarchy recovery behavior still needs runtime validation |
 | Focus enforcement | Website blocking and broader controls remain absent by design; the user requested a present but gentle blocker, implemented as the opt-in Hyprland reminder described above |
 | AI assistants | Complete Phiby settings and richer Jacob interactions; validate OpenAI subscription login, embedded browser and permissions on Omarchy |
-| School and homework tools | Validate Jacob against a live ÉcoleDirecte/Nemo account; verify notification actions on Omarchy and port remaining site integrations |
+| School and homework tools | Validate Jacob against a live ÉcoleDirecte/Nemo account; verify notification actions on Omarchy. Jacob's Claude/ChatGPT site assistant and its outbound MCP bridge remain Windows-only: Linux currently supports Jacob through the selected native Phiby provider |
 | Desktop integration | Tray, remaining accessibility details and richer diagnostic log content |
 | Updates and distribution | CI release artifact is available for testing; reproducible Omarchy/Arch package, automatic upgrade path and version notes remain |
 | Platform acceptance | Real Omarchy/Hyprland validation, Wayland/XWayland coverage, scaling, keyboard navigation and a full account-to-session run |

@@ -22,6 +22,7 @@ internal sealed class MainWindow : Window
     private readonly LinuxFocusSettingsStore _focusSettings = new();
     private readonly LinuxSoftBlockMonitor _softBlock = new(new LinuxNotificationService());
     private readonly StackPanel _content = new() { Spacing = 12 };
+    private readonly ScrollViewer _mainScrollViewer = new() { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
     private readonly StackPanel _ecoleDirecteHost = new() { Spacing = 10 };
     private readonly StackPanel _jacobHost = new() { Spacing = 10 };
     private readonly LinuxPhibyPanel _phibyPanel = new();
@@ -45,6 +46,7 @@ internal sealed class MainWindow : Window
     private PlanSession? _offeredSession;
     private DateTimeOffset _planObtainedAt;
     private bool _startingPlannedSession;
+    private bool _sessionNotesEdited;
     private readonly CheckBox _autostartToggle = new() { Content = "Démarrer Nemo à l'ouverture de session" };
     private TextBox _server = new() { Text = AppConfig.DefaultServerUrl, PlaceholderText = AppConfig.DefaultServerUrl };
     private TextBox _token = new() { PlaceholderText = "Jeton Nemo (nm_…)", PasswordChar = '●' };
@@ -54,6 +56,9 @@ internal sealed class MainWindow : Window
     private Button _review = new() { Content = "Démarrer la révision du jour", IsEnabled = false };
     private Button _startSession = new() { Content = "Démarrer une séance de 25 min", IsEnabled = false };
     private readonly ComboBox _sessionDuration = new() { Width = 120, SelectedIndex = 1 };
+    private readonly TextBox _sessionTopic = new() { MaxLength = 80, PlaceholderText = "Ex. : fractions, accords du participe passé" };
+    private readonly TextBox _sessionNotes = new() { MaxLength = 400, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 60, PlaceholderText = "Notions du cours vues aujourd'hui (facultatif)" };
+    private readonly Button _prepareWithPhiby = new() { Content = "Préparer cette séance avec Phiby" };
     private Button _resumeSession = new() { Content = "Reprendre la séance", IsVisible = false };
     private Button _checkSession = new() { Content = "Vérifier si la séance est terminée", IsVisible = false };
     private readonly Button _startPlannedSession = new() { Content = "Démarrer le créneau actuel", IsVisible = false };
@@ -105,6 +110,18 @@ internal sealed class MainWindow : Window
         _sessionDuration.SelectionChanged += (_, _) => _startSession.Content = $"Démarrer une séance de {SelectedSessionMinutes()} min";
         durationOptions.Children.Add(_sessionDuration);
         _content.Children.Add(durationOptions);
+        _content.Children.Add(new TextBlock { Text = "Matière ou thème (facultatif)" });
+        _content.Children.Add(_sessionTopic);
+        _content.Children.Add(new TextBlock { Text = "Ce que tu as vu en cours (facultatif)" });
+        _sessionNotes.TextChanged += (_, _) => { if (_sessionNotes.IsFocused) _sessionNotesEdited = true; };
+        _content.Children.Add(_sessionNotes);
+        _content.Children.Add(new TextBlock
+        {
+            Text = "Le cahier de texte peut préremplir ces notes. Elles restent ici jusqu'à ce que tu demandes à Phiby de préparer la séance.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        });
+        _prepareWithPhiby.Click += async (_, _) => await _phibyPanel.AskForStudyAsync(SelectedSessionMinutes(), _sessionTopic.Text, _sessionNotes.Text);
+        _content.Children.Add(_prepareWithPhiby);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         _sync.Click += async (_, _) => await RefreshAsync();
         _review.Click += async (_, _) => await StartReviewAsync();
@@ -141,7 +158,10 @@ internal sealed class MainWindow : Window
         _content.Children.Add(_jacobHost);
         _content.Children.Add(_status);
         AddDiagnosticsPanel();
-        Content = new ScrollViewer { Content = _content, Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        _mainScrollViewer.Content = _content;
+        Content = _mainScrollViewer;
+        _phibyPanel.BringPhibyIntoViewRequested += () => Dispatcher.UIThread.Post(() =>
+            _mainScrollViewer.Offset = new Vector(0, Math.Max(0, _mainScrollViewer.Extent.Height - _mainScrollViewer.Viewport.Height)));
 
         try
         {
@@ -262,15 +282,18 @@ internal sealed class MainWindow : Window
         try
         {
             SetStatus("Chargement du planning et des révisions…");
-            var (plan, review, overview) = await WithApiAsync(async api =>
+            var (plan, review, overview, taught) = await WithApiAsync(async api =>
             {
                 var currentPlan = await api.GetPlanAsync(7);
                 var currentReview = await api.GetReviewTodayAsync();
                 Overview? currentOverview;
+                IReadOnlyList<TaughtItem> currentTaught = [];
                 try { currentOverview = await api.GetOverviewAsync(); }
                 catch (NemoApiException ex) when (ex.Status == 404) { currentOverview = null; }
                 catch (NemoApiException) { currentOverview = null; }
-                return (currentPlan, currentReview, currentOverview);
+                try { currentTaught = await api.GetTaughtAsync(); }
+                catch (NemoApiException) { /* Older servers may not expose the class-notes summary. */ }
+                return (currentPlan, currentReview, currentOverview, currentTaught);
             });
             _plan = plan;
             _planObtainedAt = DateTimeOffset.Now;
@@ -282,6 +305,11 @@ internal sealed class MainWindow : Window
                     : LinuxDashboardPresenter.Build(overview, DateTimeOffset.Now),
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap
             };
+            if (!_sessionNotesEdited && !_sessionNotes.IsFocused && string.IsNullOrWhiteSpace(_sessionNotes.Text) && taught.Count > 0)
+            {
+                var prefill = TaughtItem.Prefill(taught);
+                _sessionNotes.Text = prefill.Length <= 400 ? prefill : prefill[..400];
+            }
             EvaluateSchedule();
             SetStatus(plan.Reliable ? "Planning synchronisé." : plan.ReliableMessage ?? "Planning reçu, mais signalé comme non fiable par le serveur.");
         }
@@ -622,6 +650,9 @@ internal sealed class MainWindow : Window
             _startPlannedSession.IsVisible = false;
             _offeredSession = null;
             _token.Text = "";
+            _sessionTopic.Text = "";
+            _sessionNotes.Text = "";
+            _sessionNotesEdited = false;
             ShowSavedSession();
             SetConnected(false);
             SetStatus("Compte déconnecté et jeton supprimé du trousseau Linux.");

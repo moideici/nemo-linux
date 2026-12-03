@@ -58,6 +58,8 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private McpClient? _nemoMcp;
     private PhibyWebTools _webTools = null!;
 
+    public event Action? BringPhibyIntoViewRequested;
+
     public LinuxPhibyPanel()
     {
         Spacing = 10;
@@ -562,6 +564,26 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         _webTools.ResetConversation();
         _transcript.Text = "";
         _status.Text = "Nouvelle conversation.";
+    }
+
+    public async Task AskForStudyAsync(int minutes, string? subject, string? notes)
+    {
+        if (_account is null)
+        {
+            _status.Text = "Enregistre d'abord un fournisseur Phiby pour préparer une séance.";
+            BringPhibyIntoViewRequested?.Invoke();
+            return;
+        }
+        if (_busy)
+        {
+            _status.Text = "Phiby termine déjà une demande. Réessaie quand sa réponse sera terminée.";
+            BringPhibyIntoViewRequested?.Invoke();
+            return;
+        }
+
+        _question.Text = LinuxStudyPrompt.Build(minutes, subject, notes);
+        BringPhibyIntoViewRequested?.Invoke();
+        await SendAsync();
     }
 
     private static string ToolLabel(string name) => name switch

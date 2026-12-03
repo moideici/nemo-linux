@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using NemoPc.Core.Api;
 using NemoPc.Core.Models;
@@ -109,6 +110,7 @@ internal sealed class MainWindow : Window
         _content.Children.Add(_ecoleDirecteHost);
         _content.Children.Add(_jacobHost);
         _content.Children.Add(_status);
+        AddDiagnosticsPanel();
         Content = new ScrollViewer { Content = _content, Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
 
         try
@@ -525,4 +527,39 @@ internal sealed class MainWindow : Window
     }
 
     private void SetStatus(string message) => _status.Text = message;
+
+    private void AddDiagnosticsPanel()
+    {
+        var report = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 180, FontFamily = "monospace" };
+        var refresh = new Button { Content = "Générer le diagnostic" };
+        var save = new Button { Content = "Enregistrer en JSON", IsEnabled = false };
+        refresh.Click += (_, _) =>
+        {
+            report.Text = LinuxDiagnostics.Serialize(LinuxDiagnostics.Capture());
+            save.IsEnabled = true;
+        };
+        save.Click += async (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(report.Text)) return;
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Enregistrer le diagnostic Nemo Linux",
+                SuggestedFileName = $"nemo-linux-diagnostic-{DateTimeOffset.Now:yyyyMMdd-HHmmss}.json",
+                FileTypeChoices = [new FilePickerFileType("JSON") { Patterns = ["*.json"] }]
+            });
+            if (file is null) return;
+            await using var stream = await file.OpenWriteAsync();
+            await using var writer = new StreamWriter(stream);
+            await writer.WriteAsync(report.Text);
+            SetStatus("Rapport diagnostic JSON enregistré.");
+        };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { refresh, save } };
+        var content = new StackPanel { Spacing = 8, Children =
+        {
+            new TextBlock { Text = "Résumé de l'application et des capacités Linux. Les secrets, adresses, comptes et contenus personnels sont omis." },
+            actions,
+            report
+        }};
+        _content.Children.Add(new Expander { Header = "Diagnostic Linux", Content = content, IsExpanded = false });
+    }
 }

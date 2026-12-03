@@ -33,6 +33,7 @@ internal sealed class LinuxPhibySettingsStore : IDisposable
             var secret = settings!.Provider == AiProviders.OpenAi
                 ? _vault.Get(SecretVault.OpenAiTokens) ?? ""
                 : _secrets.Lookup(settings.SecretId);
+            if (settings.Provider == AiProviders.OpenAi && OpenAiTokens.Parse(secret) is null) return null;
             return new LinuxPhibyAccount(settings, secret);
         }
         catch (JsonException) { return null; }

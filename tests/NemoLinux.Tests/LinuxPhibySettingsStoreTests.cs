@@ -97,6 +97,19 @@ public sealed class LinuxPhibySettingsStoreTests
         Assert.Null(store.Load());
     }
 
+    [Fact]
+    public void OpenAi_settings_without_a_valid_token_are_not_reported_as_connected()
+    {
+        using var temp = new TempDirectory();
+        var directory = Path.Combine(temp.Path, "nemo-linux");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "phiby.json"),
+            "{\"Provider\":\"openai\",\"Model\":\"gpt-5.1\",\"SecretId\":\"openai-tokens\"}");
+        using var store = new LinuxPhibySettingsStore(temp.Path, new FakeSecretStore());
+
+        Assert.Null(store.Load());
+    }
+
     private sealed class FakeSecretStore : ISecretStore
     {
         public Dictionary<string, string> Items { get; } = new(StringComparer.Ordinal);

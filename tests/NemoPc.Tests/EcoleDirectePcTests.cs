@@ -295,6 +295,29 @@ public class EcoleDirectePcTests
     }
 
     [Fact]
+    public async Task Un_envoi_en_attente_survit_au_redemarrage_et_repart_sans_relire_les_donnees_scolaires()
+    {
+        using var rig = new Rig();
+        rig.PushAnswer = new EdPushResult(false, "hors ligne");
+        await rig.Service.ConnectAsync("eleve", Password, CancellationToken.None);
+        var savedSnapshot = Assert.Single(rig.Pushed);
+        var schoolReads = rig.Ed.Requests.Count;
+        Assert.NotNull(rig.Store.PendingPush());
+        Assert.DoesNotContain("timetable", File.ReadAllText(rig.Path), StringComparison.Ordinal);
+
+        var retryBodies = new List<string>();
+        using var restarted = new EdService(() => new EdClient(rig.Ed, "https://faux.test/v3"), rig.Store,
+            (json, _) => { retryBodies.Add(json); return Task.FromResult(new EdPushResult(true)); },
+            _ => Task.FromResult(new EdPushResult(true)), () => rig.Now, (_, _) => Task.CompletedTask);
+        Assert.Contains("attend", restarted.View().PushProblem, StringComparison.OrdinalIgnoreCase);
+        Assert.False(await restarted.TickAsync(CancellationToken.None));
+
+        Assert.Equal(savedSnapshot, Assert.Single(retryBodies));
+        Assert.Equal(schoolReads, rig.Ed.Requests.Count);
+        Assert.Null(rig.Store.PendingPush());
+    }
+
+    [Fact]
     public async Task La_lecture_automatique_attend_six_heures_et_un_tour_a_vide_ne_reveille_pas_l_ecran()
     {
         using var rig = new Rig();

@@ -82,6 +82,15 @@ public sealed class EdService
         _forgetOnServer = forgetOnServer;
         _now = now ?? (() => DateTimeOffset.Now);
         _delay = delay;
+        if (_store.PendingPush() is { } pending)
+        {
+            if (_now() - pending.ReadAt <= PendingPushLife)
+            {
+                _pendingPush = pending;
+                _pushProblem = "Un envoi ÉcoleDirecte précédent attend une connexion au serveur Nemo.";
+            }
+            else _store.ClearPendingPush();
+        }
     }
 
     public event Action? Changed;
@@ -184,12 +193,16 @@ public sealed class EdService
         return ExclusiveAsync(async () =>
         {
             if (_store.Account() is not { } account) return false;
+            if (_pendingPush is { } pending && _pushProblem is not null)
+            {
+                await PushAsync(pending, ct).ConfigureAwait(false);
+                return false;
+            }
             if (EdSyncPolicy.AutoDue(_store.State, _now()))
             {
                 await LoginAndReadAsync(account, ct).ConfigureAwait(false);
                 return true;
             }
-            if (_pendingPush is { } pending && _pushProblem is not null) await PushAsync(pending, ct).ConfigureAwait(false);
             return false;
         }, ct);
     }
@@ -239,11 +252,26 @@ public sealed class EdService
         if (_now() - pending.ReadAt > PendingPushLife)
         {
             _pendingPush = null;
+            _pushProblem = null;
+            _store.ClearPendingPush();
             return new EdPushResult(false, "lecture trop ancienne.");
         }
-        var result = await _push(pending.Json, ct).ConfigureAwait(false);
+        _store.SavePendingPush(pending.Json, pending.ReadAt);
+        _pendingPush = pending;
+        EdPushResult result;
+        try { result = await _push(pending.Json, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException)
+        {
+            _pushProblem = "Envoi interrompu; Nemo le réessaiera sans relire ÉcoleDirecte.";
+            throw;
+        }
+        catch (Exception ex) when (ex is not StackOverflowException and not OutOfMemoryException)
+        {
+            result = new EdPushResult(false, ex.Message);
+        }
         _pushProblem = result.Ok ? null : result.Problem;
         _pendingPush = result.Ok ? null : pending;
+        if (result.Ok) _store.ClearPendingPush();
         return result;
     }
 

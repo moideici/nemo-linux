@@ -30,6 +30,8 @@ public sealed class EdAccountStore(string path, ISecretProtector protector)
         public int V { get; set; } = 1;
         public string? Account { get; set; }
         public EdState State { get; set; } = new();
+        public string? PendingPush { get; set; }
+        public DateTimeOffset? PendingPushAt { get; set; }
     }
 
     private readonly object _gate = new();
@@ -76,6 +78,44 @@ public sealed class EdAccountStore(string path, ISecretProtector protector)
         {
             var data = Read();
             data.State = state;
+            Write(data);
+        }
+    }
+
+    /// <summary>Le relevé scolaire en attente reste chiffré comme les identifiants jusqu'à ce que le serveur Nemo l'accepte.</summary>
+    public (string Json, DateTimeOffset ReadAt)? PendingPush()
+    {
+        lock (_gate)
+        {
+            var data = Read();
+            if (data.PendingPush is not { Length: > 0 } encrypted || data.PendingPushAt is not { } readAt) return null;
+            try
+            {
+                var json = Encoding.UTF8.GetString(protector.Unprotect(Convert.FromBase64String(encrypted)));
+                return (json, readAt);
+            }
+            catch (Exception ex) when (ex is CryptographicException or FormatException or DecoderFallbackException or InvalidOperationException) { return null; }
+        }
+    }
+
+    public void SavePendingPush(string json, DateTimeOffset readAt)
+    {
+        lock (_gate)
+        {
+            var data = Read();
+            data.PendingPush = Convert.ToBase64String(protector.Protect(Encoding.UTF8.GetBytes(json)));
+            data.PendingPushAt = readAt;
+            Write(data);
+        }
+    }
+
+    public void ClearPendingPush()
+    {
+        lock (_gate)
+        {
+            var data = Read();
+            data.PendingPush = null;
+            data.PendingPushAt = null;
             Write(data);
         }
     }

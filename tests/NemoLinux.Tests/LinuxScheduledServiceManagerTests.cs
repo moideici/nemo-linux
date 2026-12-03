@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NemoLinux;
 
 namespace NemoLinux.Tests;
@@ -48,6 +49,34 @@ public sealed class LinuxScheduledServiceManagerTests
         await manager.SetEnabledAsync(false);
 
         Assert.False(called);
+    }
+
+    [Fact]
+    public async Task Generated_timer_and_service_pass_systemd_unit_verification()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var temp = new TempDirectory();
+        Directory.CreateDirectory(temp.Path);
+        var servicePath = Path.Combine(temp.Path, "nemo-linux-schedule.service");
+        var timerPath = Path.Combine(temp.Path, "nemo-linux-schedule.timer");
+        await File.WriteAllTextAsync(servicePath, LinuxScheduledServiceManager.BuildServiceUnit("/bin/true", "", new Dictionary<string, string>
+        {
+            ["HOME"] = "/tmp/nemo-test",
+            ["XDG_RUNTIME_DIR"] = "/run/user/1000",
+            ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=/run/user/1000/bus"
+        }));
+        await File.WriteAllTextAsync(timerPath, LinuxScheduledServiceManager.TimerUnit);
+
+        var start = new ProcessStartInfo("systemd-analyze") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        start.ArgumentList.Add("verify");
+        start.ArgumentList.Add(servicePath);
+        start.ArgumentList.Add(timerPath);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("systemd-analyze didn't start.");
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+
+        Assert.True(process.ExitCode == 0, (await outputTask) + Environment.NewLine + (await errorTask));
     }
 
     [Fact]

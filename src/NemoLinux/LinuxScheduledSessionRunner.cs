@@ -39,7 +39,7 @@ internal static class LinuxScheduledSessionRunner
         if (lease is null) return;
 
         var state = new LinuxScheduleStateStore();
-        if (!state.AutoStartPlannedSessions) return;
+        if (!state.AutoStartPlannedSessions && !state.BackgroundReminders) return;
         try
         {
             var config = new LinuxSettingsStore().Load();
@@ -48,6 +48,22 @@ internal static class LinuxScheduledSessionRunner
             var api = new NemoApiClient(http, config);
             var plan = await api.GetPlanAsync(7, ct).ConfigureAwait(false);
             var now = DateTimeOffset.Now;
+            if (state.BackgroundReminders)
+            {
+                try
+                {
+                    var review = await api.GetReviewTodayAsync(ct).ConfigureAwait(false);
+                    var activeExercise = new LinuxSessionStore().Load(now) is not null;
+                    if (ReviewNotificationPolicy.ShouldNotify(review, plan, now, state.LastReviewNotifiedDay, activeExercise))
+                    {
+                        state.MarkReviewNotified(now.ToLocalTime().ToString("yyyy-MM-dd"), now);
+                        new LinuxNotificationService().Notify(
+                            $"{review.Due} notion{(review.Due == 1 ? "" : "s")} à revoir aujourd'hui",
+                            "Ouvre Nemo pour lancer la révision du jour.");
+                    }
+                }
+                catch (NemoApiException) { /* Older servers may not expose the review-notification endpoint. Keep schedule handling alive. */ }
+            }
             var action = SessionScheduler.Decide(plan, now, now, state.Handled, state.Warned, new SchedulerOptions { LockEnabled = false });
             if (LinuxScheduledSessionPolicy.ShouldNotifyUpcoming(action.Kind, action.Session))
             {
@@ -56,7 +72,7 @@ internal static class LinuxScheduledSessionRunner
                 new LinuxNotificationService().Notify("Créneau Nemo proche", LinuxScheduledSessionPolicy.UpcomingReminder(upcoming));
                 return;
             }
-            if (action.Kind != ActionKind.OfferStart || action.Session is not { } session ||
+            if (!state.AutoStartPlannedSessions || action.Kind != ActionKind.OfferStart || action.Session is not { } session ||
                 !LinuxScheduledSessionPolicy.ShouldStartAutomatically(session, now, true, state.AutomaticAttempted)) return;
 
             // A failed automatic request is attempted once for this time slot, like the in-app scheduler.
@@ -78,7 +94,12 @@ internal static class LinuxScheduledSessionRunner
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LinuxDiagnosticLog.RecordFault("task", ex);
-            new LinuxNotificationService().Notify("Créneau Nemo", "Le démarrage automatique a échoué. Ouvre Nemo pour vérifier la séance.");
+            try
+            {
+                if (state.TryMarkBackgroundErrorNotified(DateTimeOffset.Now))
+                    new LinuxNotificationService().Notify("Nemo", "La vérification en arrière-plan a échoué. Ouvre Nemo pour consulter ton planning.");
+            }
+            catch { /* Notification state is best effort; never replace the original background error. */ }
         }
     }
 

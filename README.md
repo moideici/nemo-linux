@@ -12,7 +12,7 @@ The Linux port now includes the main study, Phiby/Jacob, ÉcoleDirecte, schedule
 
 During a study session, Omarchy/Hyprland users can optionally enable **Blocage léger** and provide their own application/window keywords. Nemo checks the active window locally and sends a gentle reminder no more than once every ten minutes. Closing the notification continues normally; Nemo never closes or moves the other window. This setting is off by default and stores its keyword list in a private local config file.
 
-With the same explicit schedule opt-in, Nemo also sends the planned-start reminder and can start the session while its window is closed. A user-level `systemd --user` timer runs only while the user session is active. The app refreshes the timer's executable and environment when it opens. Nemo never locks the desktop; live systemd and browser-launch behavior still needs Omarchy verification.
+You can separately opt in to planned-session and daily-review reminders while Nemo is closed. A user-level `systemd --user` timer runs only while the user session is active. Automatic session start has its own opt-in, so reminders do not start a session. The app refreshes the timer's executable and environment when it opens. Nemo never locks the desktop; live systemd and browser-launch behavior still needs Omarchy verification.
 
 ## Run from source
 

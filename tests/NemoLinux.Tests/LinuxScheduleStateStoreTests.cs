@@ -36,6 +36,34 @@ public sealed class LinuxScheduleStateStoreTests
     }
 
     [Fact]
+    public void Background_reminders_are_opt_in_and_daily_notice_survives_restart()
+    {
+        using var temp = new TempDirectory();
+        var now = DateTimeOffset.UtcNow;
+        var first = new LinuxScheduleStateStore(temp.Path);
+
+        Assert.False(first.BackgroundReminders);
+        first.SetBackgroundReminders(true, now);
+        first.MarkReviewNotified("2026-12-03", now);
+
+        var restored = new LinuxScheduleStateStore(temp.Path);
+        Assert.True(restored.BackgroundReminders);
+        Assert.Equal("2026-12-03", restored.LastReviewNotifiedDay);
+    }
+
+    [Fact]
+    public void Background_error_notification_has_a_persistent_fifteen_minute_cooldown()
+    {
+        using var temp = new TempDirectory();
+        var now = DateTimeOffset.UtcNow;
+        var first = new LinuxScheduleStateStore(temp.Path);
+
+        Assert.True(first.TryMarkBackgroundErrorNotified(now));
+        Assert.False(new LinuxScheduleStateStore(temp.Path).TryMarkBackgroundErrorNotified(now.AddMinutes(14)));
+        Assert.True(new LinuxScheduleStateStore(temp.Path).TryMarkBackgroundErrorNotified(now.AddMinutes(15)));
+    }
+
+    [Fact]
     public void Old_session_ids_are_pruned_and_state_file_is_private()
     {
         using var temp = new TempDirectory();

@@ -58,6 +58,7 @@ internal sealed class MainWindow : Window
     private Button _checkSession = new() { Content = "Vérifier si la séance est terminée", IsVisible = false };
     private readonly Button _startPlannedSession = new() { Content = "Démarrer le créneau actuel", IsVisible = false };
     private readonly CheckBox _autoStartPlannedSessions = new() { Content = "Démarrer automatiquement les créneaux Nemo, même si Nemo est fermé (sans verrouiller Linux)" };
+    private readonly CheckBox _backgroundReminders = new() { Content = "Recevoir les rappels de créneaux et de révision quand Nemo est fermé" };
     private readonly Button _disconnect;
 
     public MainWindow()
@@ -117,6 +118,9 @@ internal sealed class MainWindow : Window
         _autoStartPlannedSessions.IsChecked = _scheduleState.AutoStartPlannedSessions;
         _autoStartPlannedSessions.Click += async (_, _) => await UpdatePlannedAutoStartAsync();
         _content.Children.Add(_autoStartPlannedSessions);
+        _backgroundReminders.IsChecked = _scheduleState.BackgroundReminders;
+        _backgroundReminders.Click += async (_, _) => await UpdateBackgroundRemindersAsync();
+        _content.Children.Add(_backgroundReminders);
         _content.Children.Add(_startPlannedSession);
         _resumeSession.Click += (_, _) => ResumeSession();
         _checkSession.Click += async (_, _) => await CheckSessionAsync();
@@ -156,9 +160,9 @@ internal sealed class MainWindow : Window
         {
             _schedulerTimer.Start();
             ShowSavedSession();
-            if (_scheduleState.AutoStartPlannedSessions)
+            if (_scheduleState.AutoStartPlannedSessions || _scheduleState.BackgroundReminders)
             {
-                try { await _scheduledService.SetEnabledAsync(true); }
+                try { await ConfigureScheduledServiceAsync(); }
                 catch (Exception ex) { SetStatus("Le minuteur systemd utilisateur n'est pas disponible : " + ex.Message); }
             }
             if (_config is not null) await RefreshAsync();
@@ -437,7 +441,7 @@ internal sealed class MainWindow : Window
         _scheduleState.SetAutoStartPlannedSessions(enabled, DateTimeOffset.Now);
         try
         {
-            await _scheduledService.SetEnabledAsync(enabled);
+            await ConfigureScheduledServiceAsync();
             SetStatus(enabled
                 ? "Démarrage planifié activé dans cette session utilisateur systemd. Nemo ne verrouille pas le bureau."
                 : "Démarrage planifié désactivé.");
@@ -450,6 +454,29 @@ internal sealed class MainWindow : Window
             SetStatus("Impossible de configurer systemd --user; le réglage a été annulé : " + ex.Message);
         }
     }
+
+    private async Task UpdateBackgroundRemindersAsync()
+    {
+        var enabled = _backgroundReminders.IsChecked == true;
+        var previous = !enabled;
+        _scheduleState.SetBackgroundReminders(enabled, DateTimeOffset.Now);
+        try
+        {
+            await ConfigureScheduledServiceAsync();
+            SetStatus(enabled
+                ? "Rappels en arrière-plan activés pour les créneaux et les notions à revoir."
+                : "Rappels en arrière-plan désactivés.");
+        }
+        catch (Exception ex)
+        {
+            _scheduleState.SetBackgroundReminders(previous, DateTimeOffset.Now);
+            _backgroundReminders.IsChecked = previous;
+            SetStatus("Impossible de configurer systemd --user; le réglage a été annulé : " + ex.Message);
+        }
+    }
+
+    private Task ConfigureScheduledServiceAsync() =>
+        _scheduledService.SetEnabledAsync(_scheduleState.AutoStartPlannedSessions || _scheduleState.BackgroundReminders);
 
     private bool SaveActiveSession(string url, int minutes, string kind)
     {

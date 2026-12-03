@@ -5,6 +5,7 @@ namespace NemoLinux;
 internal sealed class LinuxScheduleStateStore
 {
     private static readonly TimeSpan Retention = TimeSpan.FromDays(7);
+    private static readonly TimeSpan BackgroundErrorCooldown = TimeSpan.FromMinutes(15);
     private readonly string _path;
     private readonly object _gate = new();
     private State _state;
@@ -21,11 +22,27 @@ internal sealed class LinuxScheduleStateStore
     public IReadOnlySet<string> Warned { get { lock (_gate) return _state.Warned.Keys.ToHashSet(StringComparer.Ordinal); } }
     public IReadOnlySet<string> AutomaticAttempted { get { lock (_gate) return _state.AutomaticAttempted.Keys.ToHashSet(StringComparer.Ordinal); } }
     public bool AutoStartPlannedSessions { get { lock (_gate) return _state.AutoStartPlannedSessions; } }
+    public bool BackgroundReminders { get { lock (_gate) return _state.BackgroundReminders; } }
+    public string? LastReviewNotifiedDay { get { lock (_gate) return _state.LastReviewNotifiedDay; } }
 
     public void MarkHandled(string id, DateTimeOffset now) => Mutate(state => state.Handled[id] = now, now);
     public void MarkWarned(string id, DateTimeOffset now) => Mutate(state => state.Warned[id] = now, now);
     public void MarkAutomaticAttempted(string id, DateTimeOffset now) => Mutate(state => state.AutomaticAttempted[id] = now, now);
     public void SetAutoStartPlannedSessions(bool enabled, DateTimeOffset now) => Mutate(state => state.AutoStartPlannedSessions = enabled, now);
+    public void SetBackgroundReminders(bool enabled, DateTimeOffset now) => Mutate(state => state.BackgroundReminders = enabled, now);
+    public void MarkReviewNotified(string localDay, DateTimeOffset now) => Mutate(state => state.LastReviewNotifiedDay = localDay, now);
+
+    public bool TryMarkBackgroundErrorNotified(DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            if (_state.LastBackgroundErrorNotifiedAt is { } last && now - last < BackgroundErrorCooldown) return false;
+            _state.LastBackgroundErrorNotifiedAt = now;
+            Prune(_state, now);
+            Save();
+            return true;
+        }
+    }
 
     private void Mutate(Action<State> change, DateTimeOffset now)
     {
@@ -88,5 +105,8 @@ internal sealed class LinuxScheduleStateStore
         public Dictionary<string, DateTimeOffset> Warned { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, DateTimeOffset> AutomaticAttempted { get; set; } = new(StringComparer.Ordinal);
         public bool AutoStartPlannedSessions { get; set; }
+        public bool BackgroundReminders { get; set; }
+        public string? LastReviewNotifiedDay { get; set; }
+        public DateTimeOffset? LastBackgroundErrorNotifiedAt { get; set; }
     }
 }

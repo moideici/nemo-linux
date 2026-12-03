@@ -663,6 +663,13 @@ internal sealed class MainWindow : Window
     private void AddDiagnosticsPanel()
     {
         var report = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 180, FontFamily = "monospace" };
+        var logSearch = new TextBox { PlaceholderText = "Filtrer par date, catégorie ou type d'erreur" };
+        var logEntries = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 100, FontFamily = "monospace" };
+        void RefreshLog() => logEntries.Text = LinuxDiagnosticViewer.Format(LinuxDiagnosticLog.ReadRecent(), logSearch.Text);
+        logSearch.TextChanged += (_, _) => RefreshLog();
+        var refreshLog = new Button { Content = "Actualiser le journal" };
+        refreshLog.Click += (_, _) => RefreshLog();
+        RefreshLog();
         var refresh = new Button { Content = "Générer le diagnostic" };
         var save = new Button { Content = "Enregistrer en JSON", IsEnabled = false };
         refresh.Click += (_, _) =>
@@ -689,6 +696,10 @@ internal sealed class MainWindow : Window
         var content = new StackPanel { Spacing = 8, Children =
         {
             new TextBlock { Text = "Résumé de l'application et des capacités Linux. Les secrets, adresses, comptes et contenus personnels sont omis." },
+            new TextBlock { Text = "Journal d'erreurs local · filtre sur la date, la catégorie ou le type. Aucun message, chemin ni détail de contenu n'est conservé.", FontWeight = Avalonia.Media.FontWeight.SemiBold },
+            logSearch,
+            logEntries,
+            refreshLog,
             actions,
             report
         }};

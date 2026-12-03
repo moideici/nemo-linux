@@ -33,7 +33,7 @@ internal sealed class MainWindow : Window
     private readonly TextBlock _scheduleNotice = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly TextBlock _connectionTitle = new() { Text = "Connexion", FontSize = 20, FontWeight = Avalonia.Media.FontWeight.SemiBold };
     private readonly TextBlock _connectionHint = new() { Text = "Relie Nemo depuis ton compte ou saisis un jeton. Il est conservé dans le trousseau Linux, jamais dans le fichier de réglages.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-    private readonly TextBlock _linkHint = new() { Text = "Sur le site Nemo : Réglages et outils → Relier un appareil. Saisis ici le code affiché (ou colle son lien).", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly TextBlock _linkHint = new() { Text = "Sur le site Nemo : Réglages et outils → Relier un appareil. Saisis ici le code affiché (ou colle son lien). Le code est à usage unique et expire après 5 minutes.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly TextBlock _manualLinkHint = new() { Text = "Ou relie ce PC manuellement :", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) };
     private readonly TextBox _linkCode = new() { PlaceholderText = "ABCD-EFGH ou lien /lier/…" };
     private readonly DispatcherTimer _schedulerTimer = new() { Interval = TimeSpan.FromSeconds(30) };
@@ -580,6 +580,7 @@ internal sealed class MainWindow : Window
             _config = null;
             _plan = null;
             _planHost.Child = null;
+            _dashboardHost.Child = new TextBlock { Text = "Mon espace · les chiffres apparaîtront après la première synchronisation.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
             _scheduleNotice.Text = "";
             _startPlannedSession.IsVisible = false;
             _offeredSession = null;

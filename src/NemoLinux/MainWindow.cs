@@ -17,6 +17,7 @@ internal sealed class MainWindow : Window
     private readonly LinuxScheduleStateStore _scheduleState = new();
     private readonly LinuxSessionStore _sessions = new();
     private readonly LinuxAutostartManager _autostart = new();
+    private readonly LinuxScheduledServiceManager _scheduledService = new();
     private readonly LinuxNotificationService _notifications = new();
     private readonly LinuxFocusSettingsStore _focusSettings = new();
     private readonly LinuxSoftBlockMonitor _softBlock = new(new LinuxNotificationService());
@@ -47,7 +48,7 @@ internal sealed class MainWindow : Window
     private Button _resumeSession = new() { Content = "Reprendre la séance", IsVisible = false };
     private Button _checkSession = new() { Content = "Vérifier si la séance est terminée", IsVisible = false };
     private readonly Button _startPlannedSession = new() { Content = "Démarrer le créneau actuel", IsVisible = false };
-    private readonly CheckBox _autoStartPlannedSessions = new() { Content = "Démarrer automatiquement les créneaux Nemo (sans verrouiller Linux)" };
+    private readonly CheckBox _autoStartPlannedSessions = new() { Content = "Démarrer automatiquement les créneaux Nemo, même si Nemo est fermé (sans verrouiller Linux)" };
     private readonly Button _disconnect;
 
     public MainWindow()
@@ -88,11 +89,7 @@ internal sealed class MainWindow : Window
         _content.Children.Add(_planHost);
         _startPlannedSession.Click += async (_, _) => await StartPlannedSessionAsync();
         _autoStartPlannedSessions.IsChecked = _scheduleState.AutoStartPlannedSessions;
-        _autoStartPlannedSessions.Click += (_, _) =>
-        {
-            _scheduleState.SetAutoStartPlannedSessions(_autoStartPlannedSessions.IsChecked == true, DateTimeOffset.Now);
-            EvaluateSchedule();
-        };
+        _autoStartPlannedSessions.Click += async (_, _) => await UpdatePlannedAutoStartAsync();
         _content.Children.Add(_autoStartPlannedSessions);
         _content.Children.Add(_startPlannedSession);
         _resumeSession.Click += (_, _) => ResumeSession();
@@ -133,6 +130,11 @@ internal sealed class MainWindow : Window
         {
             _schedulerTimer.Start();
             ShowSavedSession();
+            if (_scheduleState.AutoStartPlannedSessions)
+            {
+                try { await _scheduledService.SetEnabledAsync(true); }
+                catch (Exception ex) { SetStatus("Le minuteur systemd utilisateur n'est pas disponible : " + ex.Message); }
+            }
             if (_config is not null) await RefreshAsync();
         };
         Closed += (_, _) =>
@@ -310,7 +312,6 @@ internal sealed class MainWindow : Window
             if (LinuxScheduledSessionPolicy.ShouldStartAutomatically(active, now, _scheduleState.AutoStartPlannedSessions, _scheduleState.AutomaticAttempted) && !_startingPlannedSession)
             {
                 _offeredSession = active;
-                _scheduleState.MarkAutomaticAttempted(active.Id, now);
                 _ = StartPlannedSessionAsync(automatic: true);
                 return;
             }
@@ -344,6 +345,27 @@ internal sealed class MainWindow : Window
         {
             _autostartToggle.IsChecked = _autostart.IsEnabled;
             SetStatus("Impossible de modifier le démarrage automatique : " + ex.Message);
+        }
+    }
+
+    private async Task UpdatePlannedAutoStartAsync()
+    {
+        var enabled = _autoStartPlannedSessions.IsChecked == true;
+        var previous = !enabled;
+        _scheduleState.SetAutoStartPlannedSessions(enabled, DateTimeOffset.Now);
+        try
+        {
+            await _scheduledService.SetEnabledAsync(enabled);
+            SetStatus(enabled
+                ? "Démarrage planifié activé dans cette session utilisateur systemd. Nemo ne verrouille pas le bureau."
+                : "Démarrage planifié désactivé.");
+            EvaluateSchedule();
+        }
+        catch (Exception ex)
+        {
+            _scheduleState.SetAutoStartPlannedSessions(previous, DateTimeOffset.Now);
+            _autoStartPlannedSessions.IsChecked = previous;
+            SetStatus("Impossible de configurer systemd --user; le réglage a été annulé : " + ex.Message);
         }
     }
 
@@ -494,6 +516,14 @@ internal sealed class MainWindow : Window
         if (_config is null || session is null || _startingPlannedSession) return;
         _startingPlannedSession = true;
         _startPlannedSession.IsEnabled = false;
+        using var startLease = LinuxScheduledStartLease.TryAcquire();
+        if (startLease is null)
+        {
+            SetStatus("Un autre démarrage de séance est déjà en cours. Nemo n'en lancera pas un second.");
+            _startingPlannedSession = false;
+            EvaluateSchedule();
+            return;
+        }
         if (!LinuxScheduledSessionPolicy.TryGetStartMinutes(session, DateTimeOffset.Now, out var minutes))
         {
             _startPlannedSession.IsVisible = false;
@@ -506,6 +536,7 @@ internal sealed class MainWindow : Window
         _startPlannedSession.IsEnabled = false;
         try
         {
+            if (automatic) _scheduleState.MarkAutomaticAttempted(session.Id, DateTimeOffset.Now);
             SetStatus(automatic ? $"Nemo démarre automatiquement ton créneau ({minutes} min)…" : $"Nemo prépare ton créneau ({minutes} min)…");
             var result = await WithApiAsync(api => api.StartSessionAsync(minutes));
             if (string.IsNullOrWhiteSpace(result.ExerciseUrl))

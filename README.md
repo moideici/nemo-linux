@@ -8,9 +8,11 @@ This repository starts the Linux port as a separate desktop application. The Win
 
 **Linux application port in progress.** The Avalonia desktop shell now reuses the platform-neutral Nemo PC core. In addition to study planning and review flows, it can connect to ÉcoleDirecte from the user's PC, read schedule/homework/grades, send that snapshot to the configured Nemo server, and forget the account and synced data. ÉcoleDirecte credentials, Phiby API keys and OpenAI device-code tokens stay encrypted with a key held in Linux Secret Service. Phiby supports Gemini and Claude API keys plus OpenAI ChatGPT subscription login, tests saved provider connections, and offers optional, session-scoped reading of a chosen file, course folder, screen, clipboard or read-only Nemo courses and homework. Jacob reuses the configured Phiby provider for homework planning, chat and review. Live account verification and broader feature parity remain in progress.
 
-The Windows app's study, AI assistant, focus controls, screen lock, updater and privileged host-file integrations are not all available in this repository yet. The Linux app does not claim to make a desktop-wide lock or prevent bypassing the app.
+The Linux port now includes the main study, Phiby/Jacob, ÉcoleDirecte, schedule and resume flows. Website enforcement, desktop-wide locking, full feature parity, account validation and Omarchy acceptance remain in progress. Nemo does not claim to make an unbypassable desktop lock.
 
 During a study session, Omarchy/Hyprland users can optionally enable **Blocage léger** and provide their own application/window keywords. Nemo checks the active window locally and sends a gentle reminder no more than once every ten minutes. Closing the notification continues normally; Nemo never closes or moves the other window. This setting is off by default and stores its keyword list in a private local config file.
+
+Planned sessions can also be started automatically while Nemo is closed by enabling the explicit opt-in in the schedule. This installs a user-level `systemd --user` timer that runs only while the user session is active. The app refreshes the timer's executable and environment when it opens. Nemo never locks the desktop; live systemd and browser-launch behavior still needs Omarchy verification.
 
 ## Run from source
 

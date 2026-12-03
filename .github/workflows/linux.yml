@@ -28,3 +28,10 @@ jobs:
         run: dotnet test tests/NemoPc.Tests/NemoPc.Tests.csproj -c Release --settings tests/linux.runsettings
       - name: Test Linux settings and secret handling
         run: dotnet test tests/NemoLinux.Tests/NemoLinux.Tests.csproj -c Release
+      - name: Upload the self-contained Linux build
+        uses: actions/upload-artifact@v4
+        with:
+          name: nemo-linux-linux-x64
+          path: artifacts/nemo-linux/
+          if-no-files-found: error
+          retention-days: 14

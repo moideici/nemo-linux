@@ -21,8 +21,8 @@ This status records what has actually been implemented in the Linux repository. 
 | Session recovery | Keeps the last started exercise URL privately for up to two hours, offers an explicit resume action after restart, and clears it only when the server confirms completion | Linux store tests cover persistence, expiry, HTTPS validation and file permissions; live account verification remains outstanding |
 | User autostart | Optional `~/.config/autostart/nemo-linux.desktop` entry, no system service or elevated permissions | Creation/removal and desktop command escaping are covered by the Linux app tests |
 | User install/uninstall | Scripts install a self-contained publish under `~/.local/opt/nemo-linux`, add a desktop menu entry, and uninstall while keeping settings by default | Local config/state purge is optional; keyring items remain and should be removed from Nemo/keyring |
-| Linux publish | Self-contained `linux-x64` publish, with a managed apphost plus Avalonia native UI libraries; no .NET runtime install required | Publish tested under Kali WSLg; GitHub CI now builds the same output |
-| CI | Linux build, portable Core tests and Linux settings tests run on GitHub Actions | Latest run: [Nemo Linux workflow](https://github.com/moideici/nemo-linux/actions) |
+| Linux publish | Self-contained `linux-x64` publish, with a managed apphost plus Avalonia native UI libraries; no .NET runtime install required | Publish tested under Kali WSLg; successful GitHub runs upload the `nemo-linux-linux-x64` artifact for 14 days |
+| CI | Linux build, portable Core tests and Linux settings tests run on GitHub Actions | Latest run: [Nemo Linux workflow](https://github.com/moideici/nemo-linux/actions); the build artifact is uploaded only after the test suites pass |
 
 ## Not ported yet
 

@@ -5,7 +5,7 @@ using NemoPc.Core.Storage;
 namespace NemoPc.Core.Ai;
 
 /// <summary>
-/// Le coffre des secrets de l'IA (clés d'API, jetons de connexion) : un fichier à part, chaque valeur chiffrée avec DPAPI (<see cref="ISecretProtector"/>).
+/// Le coffre des secrets de l'IA (clés d'API, jetons de connexion) : un fichier à part, chaque valeur chiffrée avec <see cref="ISecretProtector"/>.
 /// Rien n'est jamais écrit en clair ni journalisé. Un fichier illisible (autre compte Windows, abîmé) donne un coffre vide : on redemandera la connexion.
 /// </summary>
 public sealed class SecretVault
@@ -59,10 +59,15 @@ public sealed class SecretVault
 
     private void Save()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
+        var directory = Path.GetDirectoryName(Path.GetFullPath(_path))!;
+        Directory.CreateDirectory(directory);
+        if (OperatingSystem.IsLinux())
+            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var temp = _path + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(_items));
+        if (OperatingSystem.IsLinux()) File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         File.Move(temp, _path, overwrite: true);
+        if (OperatingSystem.IsLinux()) File.SetUnixFileMode(_path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 
     private static Dictionary<string, string> Load(string path)

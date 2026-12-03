@@ -57,6 +57,46 @@ public sealed class LinuxPhibySettingsStoreTests
         Assert.Equal("gemini-2.5-pro", store.Load()!.Settings.Model);
     }
 
+    [Fact]
+    public void OpenAi_tokens_are_encrypted_in_the_config_vault_and_read_back_for_the_client()
+    {
+        using var temp = new TempDirectory();
+        var secrets = new FakeSecretStore();
+        using var store = new LinuxPhibySettingsStore(temp.Path, secrets);
+        var tokens = new OpenAiTokens("access-private", "refresh-private", "id-private", "account-private", DateTimeOffset.UtcNow.AddHours(1));
+
+        store.SaveOpenAi(tokens, "gpt-5.1");
+
+        var settings = File.ReadAllText(Path.Combine(temp.Path, "nemo-linux", "phiby.json"));
+        var vault = File.ReadAllText(Path.Combine(temp.Path, "nemo-linux", "ai-secrets.json"));
+        Assert.DoesNotContain("access-private", settings, StringComparison.Ordinal);
+        Assert.DoesNotContain("refresh-private", vault, StringComparison.Ordinal);
+        Assert.Equal(tokens.Serialize(), store.Load()!.ApiKey);
+        using var http = new HttpClient();
+        Assert.IsType<OpenAiCodexClient>(store.CreateClient(http, store.Load()!));
+        Assert.Contains("ai-vault-master-key", secrets.Items.Keys);
+        if (OperatingSystem.IsLinux())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                File.GetUnixFileMode(Path.Combine(temp.Path, "nemo-linux", "ai-secrets.json")));
+        }
+    }
+
+    [Fact]
+    public void Forgetting_openai_removes_tokens_and_switching_provider_clears_the_previous_api_key()
+    {
+        using var temp = new TempDirectory();
+        var secrets = new FakeSecretStore();
+        using var store = new LinuxPhibySettingsStore(temp.Path, secrets);
+        store.Save(AiProviders.Gemini, "gemini-2.5-flash", "old-key-value");
+        store.SaveOpenAi(new OpenAiTokens("a", "r", null, null, DateTimeOffset.UtcNow.AddHours(1)), "gpt-5.1");
+
+        Assert.DoesNotContain("old-key-value", secrets.Items.Values);
+        Assert.NotNull(store.Load()!.ApiKey);
+        store.Clear();
+        Assert.Null(store.Load());
+    }
+
     private sealed class FakeSecretStore : ISecretStore
     {
         public Dictionary<string, string> Items { get; } = new(StringComparer.Ordinal);

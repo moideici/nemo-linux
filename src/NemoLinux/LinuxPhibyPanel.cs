@@ -1,4 +1,5 @@
 using System.Net.Http;
+using System.Diagnostics;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
@@ -18,7 +19,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
 {
     private readonly LinuxPhibySettingsStore _store = new();
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
-    private readonly ComboBox _provider = new() { ItemsSource = new[] { "Gemini (clé d'API)", "Claude (clé d'API)" }, SelectedIndex = 0 };
+    private readonly ComboBox _provider = new() { ItemsSource = new[] { "Gemini (clé d'API)", "Claude (clé d'API)", "OpenAI (abonnement ChatGPT)" }, SelectedIndex = 0 };
     private readonly TextBox _model = new() { Text = "gemini-2.5-flash", PlaceholderText = "Identifiant du modèle" };
     private readonly TextBox _apiKey = new() { PasswordChar = '●', PlaceholderText = "Clé d'API (laisse vide pour la conserver)" };
     private readonly TextBox _question = new() { AcceptsReturn = true, MinHeight = 70, TextWrapping = TextWrapping.Wrap, PlaceholderText = "Pose ta question à Phiby…" };
@@ -41,6 +42,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private readonly Button _chooseFolder = new() { Content = "Choisir un dossier de cours" };
     private readonly Button _forgetFolder = new() { Content = "Retirer le dossier", IsEnabled = false };
     private readonly Button _save = new() { Content = "Enregistrer le fournisseur" };
+    private readonly Button _connectOpenAi = new() { Content = "Connecter l’abonnement OpenAI", IsVisible = false };
     private readonly Button _forgetKey = new() { Content = "Oublier la clé Phiby", IsVisible = false };
     private readonly Button _send = new() { Content = "Envoyer", IsEnabled = false };
     private readonly Button _reset = new() { Content = "Nouvelle conversation", IsEnabled = false };
@@ -50,6 +52,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private string? _courseFolder;
     private bool _busy;
     private bool _browserAttached;
+    private CancellationTokenSource? _authCancellation;
     private McpClient? _nemoMcp;
     private PhibyWebTools _webTools = null!;
 
@@ -119,6 +122,8 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         Children.Add(_apiKey);
         _save.Click += (_, _) => SaveSettings();
         Children.Add(_save);
+        _connectOpenAi.Click += async (_, _) => await ConnectOpenAiAsync();
+        Children.Add(_connectOpenAi);
         _forgetKey.Click += (_, _) => ForgetKey();
         Children.Add(_forgetKey);
         Children.Add(_status);
@@ -132,7 +137,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         actions.Children.Add(_reset);
         Children.Add(actions);
         _chat = CreateChat();
-        _provider.SelectionChanged += (_, _) => UpdateDefaultModel();
+        _provider.SelectionChanged += (_, _) => { UpdateDefaultModel(); UpdateProviderControls(); };
         LoadSettings();
     }
 
@@ -326,9 +331,10 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
                 _status.Text = "Choisis un fournisseur et enregistre sa clé dans le trousseau Linux.";
                 return;
             }
-            _provider.SelectedIndex = _account.Settings.Provider == AiProviders.ClaudeApi ? 1 : 0;
+            _provider.SelectedIndex = _account.Settings.Provider switch { AiProviders.ClaudeApi => 1, AiProviders.OpenAi => 2, _ => 0 };
             _model.Text = _account.Settings.Model;
-            _status.Text = $"{ProviderName(_account.Settings.Provider)} est prêt; la clé reste dans Secret Service.";
+            _status.Text = $"{ProviderName(_account.Settings.Provider)} est prêt; les secrets restent dans le trousseau Linux.";
+            UpdateProviderControls();
             UpdateActions();
         }
         catch (Exception ex) { _status.Text = "Impossible de lire la clé dans le trousseau Linux : " + ex.Message; }
@@ -336,17 +342,32 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
 
     private void UpdateDefaultModel()
     {
-        _model.Text = ProviderId() == AiProviders.ClaudeApi ? "claude-sonnet-5-5" : "gemini-2.5-flash";
+        _model.Text = ProviderId() switch
+        {
+            AiProviders.ClaudeApi => "claude-sonnet-5-5",
+            AiProviders.OpenAi => "gpt-5.1",
+            _ => "gemini-2.5-flash"
+        };
     }
 
-    private string ProviderId() => _provider.SelectedIndex == 1 ? AiProviders.ClaudeApi : AiProviders.Gemini;
+    private string ProviderId() => _provider.SelectedIndex switch { 1 => AiProviders.ClaudeApi, 2 => AiProviders.OpenAi, _ => AiProviders.Gemini };
 
-    private static string ProviderName(string provider) => provider == AiProviders.ClaudeApi ? "Claude" : "Gemini";
+    private static string ProviderName(string provider) => provider switch { AiProviders.ClaudeApi => "Claude", AiProviders.OpenAi => "OpenAI", _ => "Gemini" };
+
+    private void UpdateProviderControls()
+    {
+        var openAi = ProviderId() == AiProviders.OpenAi;
+        _apiKey.IsEnabled = !openAi;
+        _save.IsVisible = !openAi;
+        _connectOpenAi.IsVisible = openAi;
+        _connectOpenAi.IsEnabled = !_busy && _authCancellation is null;
+    }
 
     private void SaveSettings()
     {
         try
         {
+            if (ProviderId() == AiProviders.OpenAi) throw new InvalidOperationException("Utilise la connexion par code d’appareil pour OpenAI.");
             _store.Save(ProviderId(), _model.Text ?? "", _apiKey.Text);
             _apiKey.Text = "";
             _account = _store.Load();
@@ -356,6 +377,37 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             UpdateActions();
         }
         catch (Exception ex) { _status.Text = "Impossible d'enregistrer Phiby : " + ex.Message; }
+    }
+
+    private async Task ConnectOpenAiAsync()
+    {
+        if (_authCancellation is not null) return;
+        _authCancellation = new CancellationTokenSource(TimeSpan.FromMinutes(16));
+        UpdateProviderControls();
+        try
+        {
+            var auth = new OpenAiDeviceAuth(_http);
+            var code = await auth.RequestCodeAsync(DateTimeOffset.Now, _authCancellation.Token);
+            try { Process.Start(new ProcessStartInfo(code.VerificationUrl) { UseShellExecute = true }); }
+            catch { }
+            _status.Text = $"Ouvre {code.VerificationUrl} et saisis le code : {code.UserCode}. Nemo attend la validation du compte.";
+            var tokens = await auth.WaitForTokensAsync(code, () => DateTimeOffset.Now, ct: _authCancellation.Token);
+            _store.SaveOpenAi(tokens, string.IsNullOrWhiteSpace(_model.Text) ? "gpt-5.1" : _model.Text!);
+            _account = _store.Load();
+            _apiKey.Text = "";
+            _chat = CreateChat();
+            _transcript.Text = "";
+            _status.Text = "Abonnement OpenAI connecté. Jetons renouvelés et conservés dans le trousseau Linux.";
+            UpdateActions();
+        }
+        catch (OperationCanceledException) { _status.Text = "Connexion OpenAI annulée."; }
+        catch (Exception ex) { _status.Text = "Connexion OpenAI impossible : " + ex.Message; }
+        finally
+        {
+            _authCancellation.Dispose();
+            _authCancellation = null;
+            UpdateProviderControls();
+        }
     }
 
     private void ForgetKey()
@@ -389,6 +441,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         _forgetKey.IsVisible = _account is not null;
         _forgetKey.IsEnabled = _account is not null && !_busy;
         RenderFileLabel();
+        UpdateProviderControls();
     }
 
     private async Task SendAsync()
@@ -410,11 +463,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         try
         {
-            ILlmClient client = _account.Settings.Provider switch
-            {
-                AiProviders.ClaudeApi => new AnthropicClient(_http, () => _account.ApiKey),
-                _ => new GeminiClient(_http, () => _account.ApiKey)
-            };
+            ILlmClient client = _store.CreateClient(_http, _account);
             var system = "Tu es Phiby, un compagnon de révision pour un lycéen. Réponds en français, avec des explications courtes, exactes et adaptées au lycée. " +
                 "Aide l'élève à comprendre, pose une question ou donne un indice avant la solution complète, sauf s'il demande explicitement la réponse. " +
                 (_environment.Document is null
@@ -494,5 +543,10 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         _ => "une source locale autorisée"
     };
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        _authCancellation?.Cancel();
+        _store.Dispose();
+        _http.Dispose();
+    }
 }

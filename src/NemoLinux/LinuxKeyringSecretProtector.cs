@@ -5,14 +5,20 @@ namespace NemoLinux;
 
 internal sealed class LinuxKeyringSecretProtector : ISecretProtector, IDisposable
 {
-    private const string MasterKeyId = "ecoledirecte-master-key";
+    private readonly string _masterKeyId;
+    private readonly string _purpose;
     private readonly ISecretStore _secrets;
     private readonly object _gate = new();
     private byte[]? _key;
 
-    public LinuxKeyringSecretProtector() : this(new SecretToolSecretStore()) { }
+    public LinuxKeyringSecretProtector() : this(new SecretToolSecretStore(), "ecoledirecte-master-key", "EcoleDirecte") { }
 
-    internal LinuxKeyringSecretProtector(ISecretStore secrets) => _secrets = secrets;
+    internal LinuxKeyringSecretProtector(ISecretStore secrets, string masterKeyId = "ecoledirecte-master-key", string purpose = "EcoleDirecte")
+    {
+        _secrets = secrets;
+        _masterKeyId = masterKeyId;
+        _purpose = purpose;
+    }
 
     public void EnsureReady() => _ = GetKey(createIfMissing: true);
 
@@ -28,7 +34,7 @@ internal sealed class LinuxKeyringSecretProtector : ISecretProtector, IDisposabl
 
     public byte[] Unprotect(byte[] protectedData)
     {
-        if (protectedData.Length < 28) throw new CryptographicException("Données EcoleDirecte chiffrées invalides.");
+        if (protectedData.Length < 28) throw new CryptographicException($"Données {_purpose} chiffrées invalides.");
         var key = GetKey(createIfMissing: false);
         var plain = new byte[protectedData.Length - 28];
         using (var aes = new AesGcm(key, 16))
@@ -43,19 +49,19 @@ internal sealed class LinuxKeyringSecretProtector : ISecretProtector, IDisposabl
             if (_key is not null) return _key;
             try
             {
-                var existing = Convert.FromBase64String(_secrets.Lookup(MasterKeyId));
-                if (existing.Length != 32) throw new CryptographicException("La clé EcoleDirecte du trousseau Linux est invalide.");
+                var existing = Convert.FromBase64String(_secrets.Lookup(_masterKeyId));
+                if (existing.Length != 32) throw new CryptographicException($"La clé {_purpose} du trousseau Linux est invalide.");
                 return _key = existing;
             }
             catch (InvalidOperationException) when (createIfMissing)
             {
                 var created = RandomNumberGenerator.GetBytes(32);
-                _secrets.Store(MasterKeyId, Convert.ToBase64String(created));
+                _secrets.Store(_masterKeyId, Convert.ToBase64String(created));
                 return _key = created;
             }
             catch (InvalidOperationException ex)
             {
-                throw new CryptographicException("La clé EcoleDirecte est absente ou inaccessible dans le trousseau Linux.", ex);
+                throw new CryptographicException($"La clé {_purpose} est absente ou inaccessible dans le trousseau Linux.", ex);
             }
         }
     }

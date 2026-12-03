@@ -6,10 +6,12 @@ namespace NemoLinux;
 internal sealed record LinuxPhibySettings(string Provider, string Model, string SecretId);
 internal sealed record LinuxPhibyAccount(LinuxPhibySettings Settings, string ApiKey);
 
-internal sealed class LinuxPhibySettingsStore
+internal sealed class LinuxPhibySettingsStore : IDisposable
 {
     private readonly string _path;
     private readonly ISecretStore _secrets;
+    private readonly LinuxKeyringSecretProtector _vaultProtector;
+    private readonly SecretVault _vault;
 
     public LinuxPhibySettingsStore() : this(GetConfigHome(), new SecretToolSecretStore()) { }
 
@@ -17,6 +19,8 @@ internal sealed class LinuxPhibySettingsStore
     {
         _path = Path.Combine(configHome, "nemo-linux", "phiby.json");
         _secrets = secrets;
+        _vaultProtector = new LinuxKeyringSecretProtector(secrets, "ai-vault-master-key", "IA");
+        _vault = new SecretVault(Path.Combine(configHome, "nemo-linux", "ai-secrets.json"), _vaultProtector);
     }
 
     public LinuxPhibyAccount? Load()
@@ -26,7 +30,10 @@ internal sealed class LinuxPhibySettingsStore
         {
             var settings = JsonSerializer.Deserialize<LinuxPhibySettings>(File.ReadAllText(_path));
             if (!IsValid(settings)) return null;
-            return new LinuxPhibyAccount(settings!, _secrets.Lookup(settings!.SecretId));
+            var secret = settings!.Provider == AiProviders.OpenAi
+                ? _vault.Get(SecretVault.OpenAiTokens) ?? ""
+                : _secrets.Lookup(settings.SecretId);
+            return new LinuxPhibyAccount(settings, secret);
         }
         catch (JsonException) { return null; }
     }
@@ -73,15 +80,42 @@ internal sealed class LinuxPhibySettingsStore
 
         if (prior?.SecretId is { Length: > 0 } old && old != id)
         {
-            try { _secrets.Clear(old); }
+            try
+            {
+                if (prior.Provider == AiProviders.OpenAi) _vault.Remove(SecretVault.OpenAiTokens);
+                else _secrets.Clear(old);
+            }
             catch { /* Le nouveau secret est déjà enregistré et référencé. */ }
         }
     }
 
+    public void SaveOpenAi(OpenAiTokens tokens, string model)
+    {
+        model = model.Trim();
+        if (model.Length is < 1 or > 120 || model.Any(char.IsControl))
+            throw new ArgumentException("L'identifiant de modèle est invalide.", nameof(model));
+        var prior = ReadSettings();
+        _vault.Set(SecretVault.OpenAiTokens, tokens.Serialize());
+        WriteSettings(new LinuxPhibySettings(AiProviders.OpenAi, model, SecretVault.OpenAiTokens));
+        if (prior?.Provider is not null and not AiProviders.OpenAi && !string.IsNullOrWhiteSpace(prior.SecretId))
+        {
+            try { _secrets.Clear(prior.SecretId); }
+            catch { /* La connexion OpenAI est déjà enregistrée. */ }
+        }
+    }
+
+    public ILlmClient CreateClient(HttpClient http, LinuxPhibyAccount account) => account.Settings.Provider switch
+    {
+        AiProviders.OpenAi => new OpenAiCodexClient(http, new OpenAiDeviceAuth(http), _vault),
+        AiProviders.ClaudeApi => new AnthropicClient(http, () => account.ApiKey),
+        _ => new GeminiClient(http, () => account.ApiKey)
+    };
+
     public void Clear()
     {
         var prior = ReadSettings();
-        if (prior?.SecretId is { Length: > 0 } id) _secrets.Clear(id);
+        if (prior?.Provider == AiProviders.OpenAi) _vault.Remove(SecretVault.OpenAiTokens);
+        else if (prior?.SecretId is { Length: > 0 } id) _secrets.Clear(id);
         if (File.Exists(_path)) File.Delete(_path);
     }
 
@@ -92,8 +126,22 @@ internal sealed class LinuxPhibySettingsStore
     }
 
     private static bool IsValid(LinuxPhibySettings? settings) => settings is not null &&
-        settings.Provider is AiProviders.Gemini or AiProviders.ClaudeApi &&
+        settings.Provider is AiProviders.Gemini or AiProviders.ClaudeApi or AiProviders.OpenAi &&
         !string.IsNullOrWhiteSpace(settings.Model) && !string.IsNullOrWhiteSpace(settings.SecretId);
+
+    private void WriteSettings(LinuxPhibySettings settings)
+    {
+        var directory = Path.GetDirectoryName(_path)!;
+        var temp = _path + ".tmp";
+        Directory.CreateDirectory(directory);
+        SetDirectoryPermissions(directory);
+        File.WriteAllText(temp, JsonSerializer.Serialize(settings));
+        SetFilePermissions(temp);
+        File.Move(temp, _path, overwrite: true);
+        SetFilePermissions(_path);
+    }
+
+    public void Dispose() => _vaultProtector.Dispose();
 
     private static void SetDirectoryPermissions(string path)
     {

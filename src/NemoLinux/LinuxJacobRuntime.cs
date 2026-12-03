@@ -120,11 +120,9 @@ internal sealed class LinuxJacobRuntime : IDisposable
     {
         var account = _phiby.Load();
         if (account is null || string.IsNullOrWhiteSpace(account.ApiKey)) return [];
-        ILlmClient client = account.Settings.Provider switch
-        {
-            AiProviders.ClaudeApi => new AnthropicClient(_http, () => account.ApiKey),
-            _ => new GeminiClient(_http, () => account.ApiKey)
-        };
+        ILlmClient client;
+        try { client = _phiby.CreateClient(_http, account); }
+        catch { return []; }
         return [new BuildAttempt(account.Settings.Provider, account.Settings.Provider == AiProviders.ClaudeApi ? "Claude" : "Gemini", client, new ModelEffort(account.Settings.Model, "auto"))];
     }
 
@@ -132,6 +130,7 @@ internal sealed class LinuxJacobRuntime : IDisposable
     {
         Engine.CancelAll();
         _http.Dispose();
+        _phiby.Dispose();
     }
 
     private sealed class LinuxJacobHost : IJacobHost

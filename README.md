@@ -6,7 +6,7 @@ This repository starts the Linux port as a separate desktop application. The Win
 
 ## Status
 
-**Linux application port in progress.** The Avalonia desktop shell now reuses the platform-neutral Nemo PC core. In addition to study planning and review flows, it can connect to ÉcoleDirecte from the user's PC, read schedule/homework/grades, send that snapshot to the configured Nemo server, and forget the account and synced data. ÉcoleDirecte credentials and Phiby API keys stay in Linux Secret Service. Phiby offers Gemini/Claude chat and optional, session-scoped reading of a chosen file, course folder, screen, clipboard or read-only Nemo courses and homework. Jacob has a homework panel for Nemo homework, local progress, planning/chat, optional screen/clipboard/course-folder context, review of a chosen file or an explicitly authorized screenshot, and adding a blocked notion for later revision. Live account verification and broader feature parity remain in progress.
+**Linux application port in progress.** The Avalonia desktop shell now reuses the platform-neutral Nemo PC core. In addition to study planning and review flows, it can connect to ÉcoleDirecte from the user's PC, read schedule/homework/grades, send that snapshot to the configured Nemo server, and forget the account and synced data. ÉcoleDirecte credentials, Phiby API keys and OpenAI device-code tokens stay encrypted with a key held in Linux Secret Service. Phiby supports Gemini and Claude API keys plus OpenAI ChatGPT subscription login, and optional, session-scoped reading of a chosen file, course folder, screen, clipboard or read-only Nemo courses and homework. Jacob reuses the configured Phiby provider for homework planning, chat and review. Live account verification and broader feature parity remain in progress.
 
 The Windows app's study, AI assistant, focus controls, screen lock, updater and privileged host-file integrations are not all available in this repository yet. The Linux app does not claim to make a desktop-wide lock or prevent bypassing the app.
 
@@ -16,6 +16,7 @@ The Windows app's study, AI assistant, focus controls, screen lock, updater and 
 - A Linux graphical session (X11 or Wayland)
 - `libsecret`'s `secret-tool` and an unlocked Secret Service keyring (for example GNOME Keyring)
 - `notify-send` for desktop reminders (optional; the in-app reminder still works without it)
+- OpenAI subscription sign-in requires device-code authentication to be enabled in ChatGPT security settings; Nemo opens the verification page and renews stored tokens through the keyring-backed encrypted vault
 - `grim` for optional Wayland screen capture, `hyprctl` for the active-window title on Hyprland, and `wl-clipboard` (`wl-paste`) or `xclip` for clipboard access; each capability is separately opt-in and unavailable if its command is missing
 - `gtk3`, `webkit2gtk-4.1` and `libsoup3` for Phiby's optional in-app web viewer; Avalonia can use `wpewebkit` when installed instead. The browser remains disabled until the student enables Internet in Phiby. See the [official Linux WebView prerequisites](https://docs.avaloniaui.net/docs/app-development/embedding-web-content#linux).
 

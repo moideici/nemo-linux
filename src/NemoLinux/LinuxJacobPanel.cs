@@ -24,12 +24,14 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
     private readonly TextBox _question = new() { AcceptsReturn = true, MinHeight = 60, TextWrapping = TextWrapping.Wrap, PlaceholderText = "Demande un indice ou explique où tu bloques…" };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _plan = new() { Content = "Préparer un plan" };
+    private readonly Button _finish = new() { Content = "J’ai fini" };
     private readonly Button _chooseReviewFile = new() { Content = "Choisir un fichier à relire" };
     private readonly Button _clearReviewFile = new() { Content = "Oublier le fichier" };
     private readonly Button _review = new() { Content = "Faire relire par Jacob", IsEnabled = false };
     private readonly CheckBox _allowScreenReview = new() { Content = "Autoriser l’écran pour le chat et les relectures" };
     private readonly CheckBox _allowClipboard = new() { Content = "Autoriser le presse-papiers dans le chat Jacob" };
     private readonly CheckBox _allowFolder = new() { Content = "Autoriser la lecture du dossier choisi dans le chat Jacob" };
+    private readonly CheckBox _autoReview = new() { Content = "Relire automatiquement quand je marque un devoir comme fini (Phiby utilise seulement les sources autorisées)" };
     private readonly Button _chooseFolder = new() { Content = "Choisir le dossier de cours" };
     private readonly Button _clearFolder = new() { Content = "Oublier le dossier", IsEnabled = false };
     private readonly Button _send = new() { Content = "Demander à Jacob" };
@@ -43,6 +45,21 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         Children.Add(new TextBlock { Text = "Jacob · devoirs", FontSize = 20, FontWeight = FontWeight.SemiBold });
         Children.Add(new TextBlock { Text = "Jacob lit les devoirs Nemo et garde ici leur avancement local. Il réutilise la clé Gemini ou Claude de Phiby. Il ne voit aucun fichier sans sélection explicite et ne capture pas l’écran sans ton autorisation.", TextWrapping = TextWrapping.Wrap });
         Children.Add(new TextBlock { Text = "Relecture : choisis explicitement un fichier; il n’est exposé qu’à la relecture. L’écran peut être autorisé pour le chat et les relectures. Les sources ne sont lues qu’à la demande ou au lancement explicite de la relecture.", TextWrapping = TextWrapping.Wrap });
+        _autoReview.IsChecked = _runtime.AutoReview;
+        _autoReview.Click += (_, _) =>
+        {
+            try
+            {
+                _runtime.SetAutoReview(_autoReview.IsChecked == true);
+                _status.Text = _autoReview.IsChecked == true ? "La relecture automatique est activée. Elle ne voit que les sources déjà autorisées." : "La relecture automatique est désactivée.";
+            }
+            catch (Exception ex)
+            {
+                _autoReview.IsChecked = _runtime.AutoReview;
+                _status.Text = "Impossible d'enregistrer ce réglage : " + ex.Message;
+            }
+        };
+        Children.Add(_autoReview);
         _chooseReviewFile.Click += async (_, _) => await ChooseReviewFileAsync();
         _clearReviewFile.Click += (_, _) =>
         {
@@ -93,10 +110,15 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         Children.Add(_tasks);
         Children.Add(_detail);
         _plan.Click += async (_, _) => await HandleAsync(new JacobCommand.PlanAsk(_runtime.Engine.SelectedId ?? ""));
+        _finish.Click += async (_, _) =>
+        {
+            if (_runtime.Engine.SelectedId is { } id) await HandleAsync(new JacobCommand.Finish(id));
+        };
         _send.Click += async (_, _) => await SendAsync();
         _stopChat.Click += async (_, _) => await _runtime.Engine.HandleAsync(new JacobCommand.Stop());
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actions.Children.Add(_plan);
+        actions.Children.Add(_finish);
         foreach (var (label, status) in new[]
         {
             ("En cours", HomeworkStatus.Doing), ("Fait (local)", HomeworkStatus.Done), ("Reporter", HomeworkStatus.Postponed)
@@ -223,9 +245,11 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         if (!Dispatcher.UIThread.CheckAccess()) { Dispatcher.UIThread.Post(Render); return; }
         var engine = _runtime.Engine;
         var view = engine.View();
+        var selected = view.Entries.FirstOrDefault(e => e.Item.Id == engine.SelectedId);
         _stopChat.IsVisible = engine.ChatBusy;
         _stopChat.IsEnabled = engine.ChatBusy;
         _send.IsEnabled = !_busy && !engine.ChatBusy;
+        _finish.IsEnabled = selected is not null && !_busy && !engine.ChatBusy;
         _tasks.Children.Clear();
         foreach (var group in view.Entries.GroupBy(e => e.Group))
         {
@@ -237,7 +261,6 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
                 _tasks.Children.Add(button);
             }
         }
-        var selected = view.Entries.FirstOrDefault(e => e.Item.Id == engine.SelectedId);
         _detail.Text = selected is null ? "Aucun devoir affiché. Actualise la liste après avoir connecté ÉcoleDirecte dans le panneau correspondant." :
             $"{selected.Item.Subject} — {selected.Item.Title}\nÀ rendre : {HomeworkViews.DueText(selected.Item.Due, DateOnly.FromDateTime(DateTime.Now))}\n{selected.Item.Text}\nÉtat Nemo local : {Status(selected.Status)}. {JacobEngine.LocalDoneNote}";
         _steps.Children.Clear();

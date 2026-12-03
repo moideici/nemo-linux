@@ -10,13 +10,14 @@ internal sealed class LinuxJacobRuntime : IDisposable
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
     private readonly AppConfig _config;
     private readonly LinuxPhibySettingsStore _phiby = new();
+    private readonly LinuxJacobPreferencesStore _preferences = new();
     private readonly LinuxNotificationService _notifications = new();
     private string _courseFolder = "";
     private readonly HomeworkStore _store;
     private readonly McpClient _mcp;
     private readonly McpClient _notionMcp;
     private readonly HomeworkService _homework;
-    private JacobPrefs _prefs = JacobPrefs.Default with { Rights = JacobRights.None with { Courses = true }, AutoReview = false };
+    private JacobPrefs _prefs;
     private readonly NativeJacobAssistant _assistant;
     private readonly LinuxPhibyEnvironment _environment = new();
 
@@ -27,6 +28,7 @@ internal sealed class LinuxJacobRuntime : IDisposable
     public LinuxJacobRuntime(AppConfig config)
     {
         _config = config;
+        _prefs = JacobPrefs.Default with { Rights = JacobRights.None with { Courses = true }, AutoReview = _preferences.Load().AutoReview };
         var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
         var root = string.IsNullOrWhiteSpace(dataHome)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share")
@@ -49,6 +51,19 @@ internal sealed class LinuxJacobRuntime : IDisposable
     public bool ClipboardAllowed => _environment.ClipboardAllowed;
     public bool FolderAllowed => _prefs.Rights.Folder;
     public string? CourseFolder => Directory.Exists(_courseFolder) ? _courseFolder : null;
+    public bool AutoReview => _prefs.AutoReview;
+
+    public void SetAutoReview(bool enabled)
+    {
+        var prior = _prefs;
+        _prefs = _prefs with { AutoReview = enabled };
+        try { _preferences.Save(new LinuxJacobPreferences(enabled)); }
+        catch
+        {
+            _prefs = prior;
+            throw;
+        }
+    }
 
     public void SetReviewFile(string? path)
     {

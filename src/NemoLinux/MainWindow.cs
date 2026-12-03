@@ -14,6 +14,7 @@ namespace NemoLinux;
 internal sealed class MainWindow : Window
 {
     private readonly LinuxSettingsStore _settings = new();
+    private readonly LinuxAppearanceStore _appearance = new();
     private readonly LinuxScheduleStateStore _scheduleState = new();
     private readonly LinuxSessionStore _sessions = new();
     private readonly LinuxAutostartManager _autostart = new();
@@ -48,6 +49,7 @@ internal sealed class MainWindow : Window
     private bool _startingPlannedSession;
     private bool _sessionNotesEdited;
     private readonly CheckBox _autostartToggle = new() { Content = "Démarrer Nemo à l'ouverture de session" };
+    private readonly ComboBox _appearanceChoice = new() { Width = 190 };
     private TextBox _server = new() { Text = AppConfig.DefaultServerUrl, PlaceholderText = AppConfig.DefaultServerUrl };
     private TextBox _token = new() { PlaceholderText = "Jeton Nemo (nm_…)", PasswordChar = '●' };
     private readonly Button _linkAccount = new() { Content = "Relier ce PC avec un code" };
@@ -92,6 +94,13 @@ internal sealed class MainWindow : Window
         _autostartToggle.IsChecked = _autostart.IsEnabled;
         _autostartToggle.Click += (_, _) => UpdateAutostart();
         _content.Children.Add(_autostartToggle);
+        _content.Children.Add(new TextBlock { Text = "Apparence" });
+        _appearanceChoice.Items.Add("Selon le système");
+        _appearanceChoice.Items.Add("Clair");
+        _appearanceChoice.Items.Add("Sombre");
+        _appearanceChoice.SelectedIndex = _appearance.Load() switch { "light" => 1, "dark" => 2, _ => 0 };
+        _appearanceChoice.SelectionChanged += (_, _) => UpdateAppearance();
+        _content.Children.Add(_appearanceChoice);
         _connect.Click += async (_, _) => await ConnectAsync();
         _content.Children.Add(_connect);
         _disconnect = new Button { Content = "Déconnecter et supprimer le jeton", IsVisible = false };
@@ -459,6 +468,21 @@ internal sealed class MainWindow : Window
         {
             _autostartToggle.IsChecked = _autostart.IsEnabled;
             SetStatus("Impossible de modifier le démarrage automatique : " + ex.Message);
+        }
+    }
+
+    private void UpdateAppearance()
+    {
+        var theme = _appearanceChoice.SelectedIndex switch { 1 => "light", 2 => "dark", _ => "system" };
+        try
+        {
+            _appearance.Save(theme);
+            App.ApplyTheme(theme);
+        }
+        catch (Exception ex)
+        {
+            _appearanceChoice.SelectedIndex = _appearance.Load() switch { "light" => 1, "dark" => 2, _ => 0 };
+            SetStatus("Impossible d'enregistrer l'apparence : " + ex.Message);
         }
     }
 

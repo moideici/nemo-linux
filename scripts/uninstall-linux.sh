@@ -15,12 +15,18 @@ if [[ "$home_dir" == "/" ]]; then
 fi
 
 safe_remove() {
-  local target="$1" resolved
-  resolved="$(realpath -m -- "$target")"
-  case "$resolved" in
-    "$home_dir"/*) rm -rf -- "$resolved" ;;
-    *) echo "Refusing to remove a path outside your home: $resolved" >&2; exit 1 ;;
+  local target="$1" parent resolved
+  parent="$(realpath -m -- "$(dirname -- "$target")")"
+  case "$parent" in
+    "$home_dir"/*) ;;
+    *) echo "Refusing to remove a path outside your home: $parent" >&2; exit 1 ;;
   esac
+  if [[ -L "$target" ]]; then
+    rm -f -- "$target"
+    return
+  fi
+  resolved="$parent/$(basename -- "$target")"
+  rm -rf -- "$resolved"
 }
 safe_remove "$home_dir/.local/opt/nemo-linux"
 safe_remove "$home_dir/.local/share/applications/nemo-linux.desktop"

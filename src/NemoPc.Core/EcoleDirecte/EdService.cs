@@ -71,6 +71,7 @@ public sealed class EdService
     private (EdClient Client, string Identifier, string Password, EdQuestion Question)? _pendingQuestion;
     private (string Json, DateTimeOffset ReadAt)? _pendingPush;
     private string? _pushProblem;
+    private DateTimeOffset? _pushRetryAfter;
     private volatile bool _busy;
 
     public EdService(Func<EdClient> clients, EdAccountStore store, Func<string, CancellationToken, Task<EdPushResult>> push,
@@ -189,12 +190,14 @@ public sealed class EdService
     {
         // Rien à faire : aucun événement (un écran de réglages en cours de saisie ne doit pas se redessiner toutes les cinq minutes).
         var due = _store.Account() is not null && EdSyncPolicy.AutoDue(_store.State, _now());
-        if (!due && (_pendingPush is null || _pushProblem is null)) return Task.FromResult(false);
+        var retryDue = _pendingPush is not null && _pushProblem is not null && !(_pushRetryAfter > _now());
+        if (!due && !retryDue) return Task.FromResult(false);
         return ExclusiveAsync(async () =>
         {
             if (_store.Account() is not { } account) return false;
             if (_pendingPush is { } pending && _pushProblem is not null)
             {
+                if (_pushRetryAfter > _now()) return false;
                 await PushAsync(pending, ct).ConfigureAwait(false);
                 return false;
             }
@@ -253,6 +256,7 @@ public sealed class EdService
         {
             _pendingPush = null;
             _pushProblem = null;
+            _pushRetryAfter = null;
             _store.ClearPendingPush();
             return new EdPushResult(false, "lecture trop ancienne.");
         }
@@ -263,6 +267,7 @@ public sealed class EdService
         catch (OperationCanceledException)
         {
             _pushProblem = "Envoi interrompu; Nemo le réessaiera sans relire ÉcoleDirecte.";
+            _pushRetryAfter = _now() + EdSyncPolicy.AfterNetwork;
             throw;
         }
         catch (Exception ex) when (ex is not StackOverflowException and not OutOfMemoryException)
@@ -271,6 +276,7 @@ public sealed class EdService
         }
         _pushProblem = result.Ok ? null : result.Problem;
         _pendingPush = result.Ok ? null : pending;
+        _pushRetryAfter = result.Ok ? null : _now() + EdSyncPolicy.AfterNetwork;
         if (result.Ok) _store.ClearPendingPush();
         return result;
     }

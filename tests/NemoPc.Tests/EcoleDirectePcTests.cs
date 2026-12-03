@@ -283,15 +283,16 @@ public class EcoleDirectePcTests
         var calls = rig.Ed.Requests.Count;
         rig.Now += TimeSpan.FromMinutes(5);
         await rig.Service.TickAsync(CancellationToken.None);
-        Assert.Equal(2, rig.Pushed.Count);
+        Assert.Single(rig.Pushed); // aucun nouvel envoi toutes les 30 secondes
         Assert.Equal(calls, rig.Ed.Requests.Count);
         rig.PushAnswer = new EdPushResult(true);
         rig.Now += TimeSpan.FromMinutes(5);
         await rig.Service.TickAsync(CancellationToken.None);
+        Assert.Equal(2, rig.Pushed.Count);
         Assert.Null(rig.Service.View().PushProblem);
         rig.Now += TimeSpan.FromMinutes(5);
         await rig.Service.TickAsync(CancellationToken.None);
-        Assert.Equal(3, rig.Pushed.Count);
+        Assert.Equal(2, rig.Pushed.Count);
     }
 
     [Fact]

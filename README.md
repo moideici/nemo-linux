@@ -34,6 +34,8 @@ Each successful GitHub Actions run publishes a downloadable `nemo-linux-linux-x6
 
 Run the portable upstream core tests with `dotnet test tests/NemoPc.Tests -c Release --settings tests/linux.runsettings`. Run Linux settings tests with `dotnet test tests/NemoLinux.Tests -c Release`. The Windows-only source and packaging checks are excluded because this repository does not include the Windows UI/helper. Windows-path, Windows-updater and Windows-helper policy tests are excluded from the Linux run; Linux-specific replacements belong with the Linux integrations that implement those features.
 
+Run the complete offline verification with `./scripts/test-linux.py --report nemo-linux-test-report.json`. This executable runs the Release build, both test suites, a self-contained Linux x64 publish and the install/uninstall smoke test. It emits the same machine-readable JSON to stdout and the report file, including test counts and failure output. It needs Python 3.10+ and the .NET 10 SDK, but no Nemo, ÉcoleDirecte or AI-provider account. Set `NEMO_DOTNET` if the `dotnet` executable is outside `PATH`.
+
 Upstream source and licensing details for the reused core and tests are recorded in [the porting plan](docs/PORTING_PLAN.md).
 
 ## Direction

@@ -31,6 +31,11 @@ internal sealed class MainWindow : Window
     private readonly StackPanel _sessionHost = new() { Spacing = 8 };
     private readonly TextBlock _status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly TextBlock _scheduleNotice = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly TextBlock _connectionTitle = new() { Text = "Connexion", FontSize = 20, FontWeight = Avalonia.Media.FontWeight.SemiBold };
+    private readonly TextBlock _connectionHint = new() { Text = "Relie Nemo depuis ton compte ou saisis un jeton. Il est conservé dans le trousseau Linux, jamais dans le fichier de réglages.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly TextBlock _linkHint = new() { Text = "Sur le site Nemo : Réglages et outils → Relier un appareil. Saisis ici le code affiché (ou colle son lien).", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly TextBlock _manualLinkHint = new() { Text = "Ou relie ce PC manuellement :", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) };
+    private readonly TextBox _linkCode = new() { PlaceholderText = "ABCD-EFGH ou lien /lier/…" };
     private readonly DispatcherTimer _schedulerTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private AppConfig? _config;
     private Plan? _plan;
@@ -41,8 +46,10 @@ internal sealed class MainWindow : Window
     private DateTimeOffset _planObtainedAt;
     private bool _startingPlannedSession;
     private readonly CheckBox _autostartToggle = new() { Content = "Démarrer Nemo à l'ouverture de session" };
-    private TextBox _server = new() { PlaceholderText = AppConfig.DefaultServerUrl };
+    private TextBox _server = new() { Text = AppConfig.DefaultServerUrl, PlaceholderText = AppConfig.DefaultServerUrl };
     private TextBox _token = new() { PlaceholderText = "Jeton Nemo (nm_…)", PasswordChar = '●' };
+    private readonly Button _linkAccount = new() { Content = "Relier ce PC avec un code" };
+    private readonly Button _connect = new() { Content = "Se connecter avec un jeton" };
     private Button _sync = new() { Content = "Actualiser le planning", IsEnabled = false };
     private Button _review = new() { Content = "Démarrer la révision du jour", IsEnabled = false };
     private Button _startSession = new() { Content = "Démarrer une séance de 25 min", IsEnabled = false };
@@ -65,17 +72,21 @@ internal sealed class MainWindow : Window
         header.Children.Add(new TextBlock { Text = "Planning et révisions", FontSize = 16 });
         _content.Children.Add(header);
         _content.Children.Add(new Border { Height = 1, Background = Avalonia.Media.Brushes.Gray, Margin = new Thickness(0, 4) });
-        _content.Children.Add(new TextBlock { Text = "Connexion", FontSize = 20, FontWeight = Avalonia.Media.FontWeight.SemiBold });
-        _content.Children.Add(new TextBlock { Text = "Colle le jeton de ton compte Nemo. Il sera enregistré dans le trousseau Linux, jamais dans le fichier de réglages.", TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        _content.Children.Add(_connectionTitle);
+        _content.Children.Add(_connectionHint);
+        _content.Children.Add(_linkHint);
+        _content.Children.Add(_linkCode);
+        _linkAccount.Click += async (_, _) => await LinkAccountAsync();
+        _content.Children.Add(_linkAccount);
+        _content.Children.Add(_manualLinkHint);
         _content.Children.Add(_server);
         _content.Children.Add(_token);
         _autostartToggle.IsVisible = OperatingSystem.IsLinux();
         _autostartToggle.IsChecked = _autostart.IsEnabled;
         _autostartToggle.Click += (_, _) => UpdateAutostart();
         _content.Children.Add(_autostartToggle);
-        var connect = new Button { Content = "Se connecter" };
-        connect.Click += async (_, _) => await ConnectAsync();
-        _content.Children.Add(connect);
+        _connect.Click += async (_, _) => await ConnectAsync();
+        _content.Children.Add(_connect);
         _disconnect = new Button { Content = "Déconnecter et supprimer le jeton", IsVisible = false };
         _disconnect.Click += (_, _) => Disconnect();
         _content.Children.Add(_disconnect);
@@ -193,6 +204,44 @@ internal sealed class MainWindow : Window
         }
         catch (NemoApiException ex) { SetStatus($"Connexion refusée (HTTP {ex.Status}) : {ex.Message}"); }
         catch (Exception ex) { SetStatus("Connexion impossible : " + ex.Message); }
+    }
+
+    private async Task LinkAccountAsync()
+    {
+        var code = LinkCode.Normalize(_linkCode.Text);
+        if (code is null)
+        {
+            SetStatus("Code de liaison incorrect. Saisis les 8 caractères affichés dans les réglages Nemo.");
+            return;
+        }
+
+        var serverText = string.IsNullOrWhiteSpace(_server.Text) ? AppConfig.DefaultServerUrl : _server.Text;
+        var server = AppConfig.NormalizeServerUrl(serverText);
+        if (server is null)
+        {
+            SetStatus("Adresse du serveur invalide : une adresse HTTPS est nécessaire.");
+            return;
+        }
+
+        _linkAccount.IsEnabled = false;
+        try
+        {
+            SetStatus("Liaison de ce PC au compte Nemo…");
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            var linked = await LinkCode.RedeemAsync(http, server, code);
+            var config = new AppConfig(linked.ServerUrl, linked.Token);
+            _settings.Save(config);
+            _config = config;
+            _server.Text = linked.ServerUrl;
+            _linkCode.Text = "";
+            _token.Text = "";
+            SetConnected(true);
+            SetStatus("PC relié. Jeton conservé dans le trousseau Linux.");
+            await RefreshAsync();
+        }
+        catch (NemoApiException ex) { SetStatus($"Liaison refusée (HTTP {ex.Status}) : {ex.Message}"); }
+        catch (Exception ex) { SetStatus("Liaison impossible : " + ex.Message); }
+        finally { _linkAccount.IsEnabled = _config is null; }
     }
 
     private async Task RefreshAsync()
@@ -457,6 +506,15 @@ internal sealed class MainWindow : Window
     private void SetConnected(bool connected)
     {
         _phibyPanel.SetNemoConfig(connected ? _config : null);
+        _connectionTitle.IsVisible = !connected;
+        _connectionHint.IsVisible = !connected;
+        _linkHint.IsVisible = !connected;
+        _linkCode.IsVisible = !connected;
+        _linkAccount.IsVisible = !connected;
+        _manualLinkHint.IsVisible = !connected;
+        _connect.IsVisible = !connected;
+        _server.IsVisible = !connected;
+        _token.IsVisible = !connected;
         _disconnect.IsVisible = connected;
         ConfigureEcoleDirecte(connected);
         _startPlannedSession.IsEnabled = connected;

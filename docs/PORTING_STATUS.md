@@ -8,7 +8,7 @@ This status records what has actually been implemented in the Linux repository. 
 | --- | --- | --- |
 | Shared domain/API | NemoPc.Core copied from upstream `b00b8f45e68ae491b1a1bcfa812325d6733f1e23`, retargeted to .NET 10 | Linux build and 1,552 portable upstream tests pass |
 | Desktop shell | New Avalonia window; default Linux X11 backend (XWayland on Wayland sessions) | Linux Release build passes; process starts in Kali WSLg |
-| Server connection | Enter an HTTPS server URL and Nemo access token manually | Uses NemoPc.Core API client; no live account credentials were used for this validation |
+| Server connection | Link a PC with a one-time code from Nemo settings, or enter an HTTPS server URL and access token manually | Reuses the shared `LinkCode` redemption and API client; tokens stay in the Linux keyring. No live account credentials were used for this validation |
 | Credential storage | Token stored through `secret-tool` / Secret Service; settings JSON stores only the keyring item id; config file permissions are restricted | Linux settings tests pass on Windows and Kali Linux |
 | Account logout | Explicit disconnect removes the saved settings and token from Secret Service and clears the local resume record | Linux settings tests verify config and keyring removal |
 | ÉcoleDirecte | Connects directly from the user's PC, handles the one-choice security question flow, reads timetable/homework/grades through the shared six-hour paced reader, sends snapshots to the configured Nemo server, retries the upload without rereading, and supports forgetting local/server data | The UI explains the administrator account requirement, single security-question attempt, safe cadence and refusal/lock handling. Credentials are encrypted with an AES-GCM key held in Secret Service; Linux tests verify encryption/keyring behavior. Live ÉcoleDirecte and Nemo account verification remains outstanding |
@@ -30,7 +30,7 @@ This status records what has actually been implemented in the Linux repository. 
 
 | Nemo PC area | Remaining Linux work |
 | --- | --- |
-| Full onboarding and account management | Account/device authentication, token renewal, migration of existing settings, assistant account setup and full settings UI |
+| Full onboarding and account management | Link-code onboarding and manual token entry are implemented; settings migration, assistant account setup and richer account/settings controls remain |
 | Scheduled-session runtime | Implemented for reliable active plan slots through a user-level timer; confirm service activation, browser launch and keyring access on Omarchy, then validate full live session lifecycle and server synchronization |
 | Desktop lock and recovery | The Windows forced desktop lock is intentionally not ported. Linux provides opt-in, dismissible focus reminders and explicit resume; confirm the desired behavior change and recovery flow on Omarchy |
 | Focus enforcement | Website blocking and broader controls remain absent; Linux implements only the opt-in gentle Hyprland reminder described above |

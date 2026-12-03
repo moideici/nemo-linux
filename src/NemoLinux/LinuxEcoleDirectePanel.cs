@@ -30,7 +30,7 @@ internal sealed class LinuxEcoleDirectePanel : StackPanel, IDisposable
         Children.Add(new TextBlock { Text = "ÉcoleDirecte", FontSize = 20, FontWeight = FontWeight.SemiBold });
         Children.Add(new TextBlock
         {
-            Text = "Nemo lit l'emploi du temps, les devoirs et les notes sur ce PC, puis envoie ces données au serveur Nemo. Tes identifiants restent chiffrés dans le trousseau Linux et ne sont jamais envoyés à Nemo.",
+            Text = "Ce PC lit l'emploi du temps, les devoirs et les notes ÉcoleDirecte, puis envoie ces données au serveur Nemo. Ton identifiant et ton mot de passe restent chiffrés dans le trousseau Linux et ne sont jamais envoyés à Nemo. Réservé au compte administrateur Nemo. Nemo se présente sous son propre nom, lit au plus toutes les six heures et respecte les délais d'attente imposés après un refus. Si ÉcoleDirecte arrête l'accès ou demande une vérification, Nemo suspend la lecture et te le signale.",
             TextWrapping = TextWrapping.Wrap
         });
 
@@ -141,7 +141,7 @@ internal sealed class LinuxEcoleDirectePanel : StackPanel, IDisposable
             Render();
         };
         Children.Add(answer);
-        Children.Add(new TextBlock { Text = "Un seul essai est autorisé. Nemo ne choisit pas la réponse à ta place.", TextWrapping = TextWrapping.Wrap });
+        Children.Add(new TextBlock { Text = "Un seul essai est autorisé. Choisis toi-même la bonne réponse : Nemo ne la devine pas. En cas d'erreur, il faudra attendre ou reconnecter le compte selon la réponse d'ÉcoleDirecte.", TextWrapping = TextWrapping.Wrap });
     }
 
     private async Task ForgetAsync()

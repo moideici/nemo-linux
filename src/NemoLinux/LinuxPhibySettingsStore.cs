@@ -95,6 +95,9 @@ internal sealed class LinuxPhibySettingsStore : IDisposable
         if (model.Length is < 1 or > 120 || model.Any(char.IsControl))
             throw new ArgumentException("L'identifiant de modèle est invalide.", nameof(model));
         var prior = ReadSettings();
+        var directory = Path.GetDirectoryName(_path)!;
+        Directory.CreateDirectory(directory);
+        SetDirectoryPermissions(directory);
         _vault.Set(SecretVault.OpenAiTokens, tokens.Serialize());
         WriteSettings(new LinuxPhibySettings(AiProviders.OpenAi, model, SecretVault.OpenAiTokens));
         if (prior?.Provider is not null and not AiProviders.OpenAi && !string.IsNullOrWhiteSpace(prior.SecretId))

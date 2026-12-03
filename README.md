@@ -22,6 +22,8 @@ The Windows app's study, AI assistant, focus controls, screen lock, updater and 
 
 From the repository root, run `dotnet run --project src/NemoLinux`. On first launch, enter the HTTPS Nemo server URL and your Nemo access token. The token is stored in the Linux Secret Service keyring; the settings file contains only the server URL and a keyring entry id. If no keyring is available, Nemo reports the error and does not save the token. Use **Déconnecter et supprimer le jeton** to clear the saved account. Session recovery links are held with user-only permissions for at most two hours.
 
+To install a self-contained publish for the current user, run `scripts/install-linux.sh <published-folder>` (for example `scripts/install-linux.sh work/publish-linux-x64`). It installs under `~/.local/opt/nemo-linux` and adds an Education menu entry; no root access is used. Uninstall with `scripts/uninstall-linux.sh`. This keeps settings and study state. `scripts/uninstall-linux.sh --purge-data` also removes local config/state files; Secret Service entries remain in the desktop keyring and can be removed from Nemo before uninstalling.
+
 Run the portable upstream core tests with `dotnet test tests/NemoPc.Tests -c Release --settings tests/linux.runsettings`. Run Linux settings tests with `dotnet test tests/NemoLinux.Tests -c Release`. The Windows-only source and packaging checks are excluded because this repository does not include the Windows UI/helper. Windows-path, Windows-updater and Windows-helper policy tests are excluded from the Linux run; Linux-specific replacements belong with the Linux integrations that implement those features.
 
 Upstream source and licensing details for the reused core and tests are recorded in [the porting plan](docs/PORTING_PLAN.md).

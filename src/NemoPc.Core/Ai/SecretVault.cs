@@ -61,8 +61,6 @@ public sealed class SecretVault
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(_path))!;
         Directory.CreateDirectory(directory);
-        if (OperatingSystem.IsLinux())
-            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var temp = _path + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(_items));
         if (OperatingSystem.IsLinux()) File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);

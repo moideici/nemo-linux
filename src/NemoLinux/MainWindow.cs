@@ -53,6 +53,7 @@ internal sealed class MainWindow : Window
     private Button _sync = new() { Content = "Actualiser le planning", IsEnabled = false };
     private Button _review = new() { Content = "Démarrer la révision du jour", IsEnabled = false };
     private Button _startSession = new() { Content = "Démarrer une séance de 25 min", IsEnabled = false };
+    private readonly ComboBox _sessionDuration = new() { Width = 120, SelectedIndex = 1 };
     private Button _resumeSession = new() { Content = "Reprendre la séance", IsVisible = false };
     private Button _checkSession = new() { Content = "Vérifier si la séance est terminée", IsVisible = false };
     private readonly Button _startPlannedSession = new() { Content = "Démarrer le créneau actuel", IsVisible = false };
@@ -96,6 +97,13 @@ internal sealed class MainWindow : Window
         _dashboardHost.BorderBrush = Avalonia.Media.Brushes.Gray;
         _dashboardHost.Child = new TextBlock { Text = "Mon espace · les chiffres apparaîtront après la première synchronisation.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         _content.Children.Add(_dashboardHost);
+        var durationOptions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+        durationOptions.Children.Add(new TextBlock { Text = "Durée de séance", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+        foreach (var duration in LinuxStudySessionOptions.Durations) _sessionDuration.Items.Add(duration);
+        _sessionDuration.SelectedIndex = 1;
+        _sessionDuration.SelectionChanged += (_, _) => _startSession.Content = $"Démarrer une séance de {SelectedSessionMinutes()} min";
+        durationOptions.Children.Add(_sessionDuration);
+        _content.Children.Add(durationOptions);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         _sync.Click += async (_, _) => await RefreshAsync();
         _review.Click += async (_, _) => await StartReviewAsync();
@@ -307,7 +315,7 @@ internal sealed class MainWindow : Window
         try
         {
             SetStatus("Nemo prépare ta séance…");
-            var result = await WithApiAsync(api => api.StartSessionAsync(25));
+            var result = await WithApiAsync(api => api.StartSessionAsync(SelectedSessionMinutes()));
             if (string.IsNullOrWhiteSpace(result.ExerciseUrl))
             {
                 SetStatus(result.Kind == "none"
@@ -329,6 +337,8 @@ internal sealed class MainWindow : Window
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         return await action(new NemoApiClient(http, _config!));
     }
+
+    private int SelectedSessionMinutes() => LinuxStudySessionOptions.Normalize(_sessionDuration.SelectedItem is int value ? value : null);
 
     private void RenderPlan(Plan plan, ReviewSummary review)
     {

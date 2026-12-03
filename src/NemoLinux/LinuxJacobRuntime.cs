@@ -118,12 +118,25 @@ internal sealed class LinuxJacobRuntime : IDisposable
 
     private IReadOnlyList<BuildAttempt> BuildAttempts()
     {
-        var account = _phiby.Load();
-        if (account is null || string.IsNullOrWhiteSpace(account.ApiKey)) return [];
-        ILlmClient client;
-        try { client = _phiby.CreateClient(_http, account); }
+        return CreateAssistantAttempts(_phiby, _http);
+    }
+
+    internal static IReadOnlyList<BuildAttempt> CreateAssistantAttempts(LinuxPhibySettingsStore settings, HttpClient http)
+    {
+        var account = settings.Load();
+        if (account is null) return [];
+        try
+        {
+            var client = settings.CreateClient(http, account);
+            var name = account.Settings.Provider switch
+            {
+                AiProviders.ClaudeApi => "Claude",
+                AiProviders.OpenAi => "OpenAI",
+                _ => "Gemini"
+            };
+            return [new BuildAttempt(account.Settings.Provider, name, client, new ModelEffort(account.Settings.Model, "auto"))];
+        }
         catch { return []; }
-        return [new BuildAttempt(account.Settings.Provider, account.Settings.Provider == AiProviders.ClaudeApi ? "Claude" : "Gemini", client, new ModelEffort(account.Settings.Model, "auto"))];
     }
 
     public void Dispose()

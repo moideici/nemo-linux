@@ -124,6 +124,28 @@ public sealed class LinuxPhibySettingsStoreTests
         Assert.IsType<AnthropicClient>(store.CreateClient(http, store.Load()!));
     }
 
+    [Fact]
+    public void Jacob_uses_the_same_saved_provider_and_model_as_Phiby()
+    {
+        using var temp = new TempDirectory();
+        var secrets = new FakeSecretStore();
+        using var store = new LinuxPhibySettingsStore(temp.Path, secrets);
+        using var http = new HttpClient();
+
+        store.SaveOpenAi(new OpenAiTokens("access", "refresh", null, null, DateTimeOffset.UtcNow.AddHours(1)), "gpt-5.1");
+        var openAi = Assert.Single(LinuxJacobRuntime.CreateAssistantAttempts(store, http));
+        Assert.Equal(AiProviders.OpenAi, openAi.ProviderId);
+        Assert.Equal("OpenAI", openAi.Label);
+        Assert.Equal("gpt-5.1", openAi.Choice.Model);
+        Assert.IsType<OpenAiCodexClient>(openAi.Client);
+
+        store.Save(AiProviders.ClaudeApi, "claude-test-model", "claude-test-key");
+        var claude = Assert.Single(LinuxJacobRuntime.CreateAssistantAttempts(store, http));
+        Assert.Equal("Claude", claude.Label);
+        Assert.Equal("claude-test-model", claude.Choice.Model);
+        Assert.IsType<AnthropicClient>(claude.Client);
+    }
+
     private sealed class FakeSecretStore : ISecretStore
     {
         public Dictionary<string, string> Items { get; } = new(StringComparer.Ordinal);

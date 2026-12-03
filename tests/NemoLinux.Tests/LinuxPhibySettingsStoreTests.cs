@@ -110,6 +110,20 @@ public sealed class LinuxPhibySettingsStoreTests
         Assert.Null(store.Load());
     }
 
+    [Fact]
+    public void Saved_api_key_provider_constructs_its_matching_client_for_connection_checks()
+    {
+        using var temp = new TempDirectory();
+        var secrets = new FakeSecretStore();
+        using var store = new LinuxPhibySettingsStore(temp.Path, secrets);
+        using var http = new HttpClient();
+
+        store.Save(AiProviders.Gemini, "gemini-2.5-flash", "gemini-test-key");
+        Assert.IsType<GeminiClient>(store.CreateClient(http, store.Load()!));
+        store.Save(AiProviders.ClaudeApi, "claude-test-model", "claude-test-key");
+        Assert.IsType<AnthropicClient>(store.CreateClient(http, store.Load()!));
+    }
+
     private sealed class FakeSecretStore : ISecretStore
     {
         public Dictionary<string, string> Items { get; } = new(StringComparer.Ordinal);

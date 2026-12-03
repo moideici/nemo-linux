@@ -44,6 +44,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private readonly Button _save = new() { Content = "Enregistrer le fournisseur" };
     private readonly Button _connectOpenAi = new() { Content = "Connecter l’abonnement OpenAI", IsVisible = false };
     private readonly Button _cancelOpenAi = new() { Content = "Annuler la connexion", IsVisible = false };
+    private readonly Button _verifyProvider = new() { Content = "Tester la connexion du fournisseur", IsVisible = false };
     private readonly Button _forgetKey = new() { Content = "Oublier la clé Phiby", IsVisible = false };
     private readonly Button _send = new() { Content = "Envoyer", IsEnabled = false };
     private readonly Button _reset = new() { Content = "Nouvelle conversation", IsEnabled = false };
@@ -127,6 +128,8 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         Children.Add(_connectOpenAi);
         _cancelOpenAi.Click += (_, _) => _authCancellation?.Cancel();
         Children.Add(_cancelOpenAi);
+        _verifyProvider.Click += async (_, _) => await VerifyProviderAsync();
+        Children.Add(_verifyProvider);
         _forgetKey.Click += (_, _) => ForgetKey();
         Children.Add(_forgetKey);
         Children.Add(_status);
@@ -366,6 +369,8 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         _connectOpenAi.IsEnabled = !_busy && _authCancellation is null;
         _cancelOpenAi.IsVisible = openAi && _authCancellation is not null;
         _provider.IsEnabled = !_busy && _authCancellation is null;
+        _verifyProvider.IsVisible = _account is not null && _account.Settings.Provider == ProviderId();
+        _verifyProvider.IsEnabled = !_busy && _authCancellation is null;
     }
 
     private void SaveSettings()
@@ -412,6 +417,30 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             _authCancellation.Dispose();
             _authCancellation = null;
             UpdateProviderControls();
+        }
+    }
+
+    private async Task VerifyProviderAsync()
+    {
+        if (_account is null || _account.Settings.Provider != ProviderId() || _busy) return;
+        _busy = true;
+        UpdateActions();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var client = _store.CreateClient(_http, _account);
+            if (client is OpenAiCodexClient openAi)
+                _status.Text = await openAi.UsageSummaryAsync(timeout.Token);
+            else if (client is IModelLister modelLister)
+                _status.Text = $"Connexion valide : { (await modelLister.ListModelsAsync(timeout.Token)).Count } modèle(s) accessible(s).";
+            else
+                _status.Text = "Ce fournisseur ne propose pas de vérification de connexion.";
+        }
+        catch (Exception ex) { _status.Text = "Vérification du fournisseur impossible : " + ex.Message; }
+        finally
+        {
+            _busy = false;
+            UpdateActions();
         }
     }
 

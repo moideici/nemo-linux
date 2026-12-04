@@ -78,3 +78,4 @@ Upstream source and licensing details for the reused core and tests are recorded
 
 See [the porting plan](docs/PORTING_PLAN.md) for the initial architecture and milestones.
 See [the porting status and final acceptance gate](docs/PORTING_STATUS.md) for implemented behavior and remaining work.
+See [the manual Omarchy validation checklist](docs/OMARCHY_VALIDATION.md) for the checks to run together on a real Omarchy machine.

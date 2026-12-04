@@ -45,7 +45,7 @@ This status records what has actually been implemented in the Linux repository. 
 
 ## Final acceptance gate
 
-The requested final test is a complete Nemo workflow on Omarchy with no unhandled errors. It is not met by the current milestone. Before calling the port complete, verify on a clean Omarchy user account:
+The requested final test is a complete Nemo workflow on Omarchy with no unhandled errors. It is not met by the current milestone. The step-by-step manual checklist lives in [OMARCHY_VALIDATION.md](OMARCHY_VALIDATION.md). Before calling the port complete, verify on a clean Omarchy user account:
 
 1. Install, launch, quit, update and uninstall Nemo without elevated permissions or stale files.
 2. Connect and restart; confirm the account, settings and secrets remain available without exposing the token in plaintext.

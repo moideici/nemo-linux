@@ -9,14 +9,14 @@ using NemoPc.Core.Ai;
 namespace NemoLinux;
 
 /// <summary>
-/// Le mode « /teste-moi » de Phiby : un petit contrôle QCM généré par le fournisseur actif, corrigé dans le panneau.
-/// Les questions libres et numériques du modèle Windows ne sont pas encore exposées ici; seules les QCM sont lues.
+/// Le mode « /teste-moi » de Phiby : un petit contrôle généré par le fournisseur actif, corrigé dans le panneau.
+/// Les QCM sont corrigées localement ; une réponse libre est jugée par le professeur actif, comme sur Windows.
 /// </summary>
 internal sealed class LinuxPhibyTestPanel : StackPanel
 {
     private const string SystemPrompt =
         "Tu es un professeur de lycée qui prépare un contrôle de révision. Respecte strictement le format JSON demandé, " +
-        "sans texte autour. Chaque question doit être une QCM avec une seule bonne réponse et trois distracteurs plausibles.";
+        "sans texte autour, et la forme de questions demandée (qcm, numeric ou open).";
 
     private readonly Func<ILlmClient> _client;
     private readonly Func<ModelEffort> _choice;
@@ -29,6 +29,8 @@ internal sealed class LinuxPhibyTestPanel : StackPanel
         new ComboBox { ItemsSource = new[] { 5, 8, 10, 15 }, SelectedIndex = 1, Width = 110 }, "Nombre de questions");
     private readonly ComboBox _level = LinuxAccessibility.Name(
         new ComboBox { ItemsSource = new[] { "facile", "contrôle", "difficile" }, SelectedIndex = 1, Width = 140 }, "Niveau du test");
+    private readonly ComboBox _form = LinuxAccessibility.Name(
+        new ComboBox { ItemsSource = new[] { "QCM", "Réponses libres", "Mélange" }, SelectedIndex = 2, Width = 150 }, "Forme des questions");
     private readonly TextBox _topic = LinuxAccessibility.Name(
         new TextBox { PlaceholderText = "Thèmes à réviser (facultatif)", MaxLength = TestSpec.MaxTopic }, "Thèmes du test");
     private readonly Button _start = new() { Content = "Créer le test" };
@@ -51,6 +53,9 @@ internal sealed class LinuxPhibyTestPanel : StackPanel
     private readonly DispatcherTimer _ticker = new() { Interval = TimeSpan.FromSeconds(1) };
 
     private readonly List<RadioButton> _radios = [];
+    private TextBox? _numericValue;
+    private ComboBox? _unitChoice;
+    private TextBox? _openAnswer;
     private LinuxPhibyTestRun? _run;
     private int _remainingSeconds;
     private int _elapsedSeconds;
@@ -75,6 +80,8 @@ internal sealed class LinuxPhibyTestPanel : StackPanel
         options.Children.Add(_count);
         options.Children.Add(new TextBlock { Text = "Niveau", Margin = new Thickness(12, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
         options.Children.Add(_level);
+        options.Children.Add(new TextBlock { Text = "Forme", Margin = new Thickness(12, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+        options.Children.Add(_form);
         _setup.Children.Add(options);
         _setup.Children.Add(_topic);
         _setup.Children.Add(_start);
@@ -100,7 +107,7 @@ internal sealed class LinuxPhibyTestPanel : StackPanel
         Children.Add(_resultHost);
 
         _start.Click += async (_, _) => await StartAsync();
-        _validate.Click += (_, _) => Validate();
+        _validate.Click += async (_, _) => await ValidateAsync();
         _next.Click += (_, _) => Next();
         _hint.Click += async (_, _) => await RequestHintAsync();
         _newTest.Click += (_, _) => ShowSetup();
@@ -126,6 +133,13 @@ internal sealed class LinuxPhibyTestPanel : StackPanel
 
     public static string NormalizeLevel(object? value) => value is string level && level is "facile" or "difficile" ? level : "contrôle";
 
+    public static TestForm NormalizeForm(object? value) => value switch
+    {
+        "QCM" => TestForm.Qcm,
+        "Réponses libres" => TestForm.Free,
+        _ => TestForm.Mixed
+    };
+
     public async Task StartAsync(string? topic = null)
     {
         if (_busy) return;
@@ -133,7 +147,7 @@ internal sealed class LinuxPhibyTestPanel : StackPanel
         var spec = new TestSpec(
             Minutes: NormalizeMinutes(_minutes.SelectedItem),
             Questions: NormalizeQuestionCount(_count.SelectedItem),
-            Form: TestForm.Qcm,
+            Form: NormalizeForm(_form.SelectedItem),
             Level: NormalizeLevel(_level.SelectedItem),
             Hints: true,
             Topic: (topic ?? _topic.Text ?? "").Trim());
@@ -156,15 +170,14 @@ internal sealed class LinuxPhibyTestPanel : StackPanel
                 }, cts.Token);
 
             var (title, questions) = PhibyTestPrompt.Parse(reply.ToString());
-            var qcm = questions.Where(question => question.Kind == "qcm").ToList();
-            if (qcm.Count == 0)
+            if (questions.Count == 0)
             {
-                _status.Text = "Phiby n’a pas renvoyé de questions QCM valides. Réessaie dans un instant.";
+                _status.Text = "Phiby n’a pas renvoyé de questions valides. Réessaie dans un instant.";
                 StatusChanged?.Invoke(_status.Text);
                 return;
             }
 
-            _run = new LinuxPhibyTestRun(string.IsNullOrWhiteSpace(title) ? "Test" : title, spec, qcm);
+            _run = new LinuxPhibyTestRun(string.IsNullOrWhiteSpace(title) ? "Test" : title, spec, questions);
             _remainingSeconds = spec.Minutes * 60;
             _elapsedSeconds = 0;
             _hintNumber = 0;
@@ -200,6 +213,9 @@ internal sealed class LinuxPhibyTestPanel : StackPanel
         var question = _run.CurrentQuestion;
         _questionHost.Children.Clear();
         _radios.Clear();
+        _numericValue = null;
+        _unitChoice = null;
+        _openAnswer = null;
         _hintText.IsVisible = false;
         _hintText.Text = "";
         _feedback.Text = "";
@@ -209,7 +225,35 @@ internal sealed class LinuxPhibyTestPanel : StackPanel
         foreach (var data in question.Data)
             _questionHost.Children.Add(new TextBlock { Text = data, TextWrapping = TextWrapping.Wrap });
 
-        var group = "phiby-test-" + _run.CurrentIndex;
+        var answered = _run.CurrentAnswered;
+        switch (question.Kind)
+        {
+            case "qcm":
+                RenderChoices(question, answered);
+                break;
+            case "numeric":
+                RenderNumeric(question, answered);
+                break;
+            default:
+                RenderOpen(question, answered);
+                break;
+        }
+
+        _sure.IsChecked = false;
+        _sure.IsEnabled = !answered;
+        _hint.IsVisible = _run.CanRequestHint;
+        _hint.IsEnabled = _run.CanRequestHint && !_busy;
+        _validate.Content = "Valider";
+        _validate.IsVisible = !answered;
+        _validate.IsEnabled = !answered && !_busy;
+        _next.IsVisible = answered;
+        _next.IsEnabled = answered && !_busy;
+        if (_run.CurrentAnswer is { } answer) ShowVerdict(answer);
+    }
+
+    private void RenderChoices(TestQuestion question, bool answered)
+    {
+        var group = "phiby-test-" + _run!.CurrentIndex;
         for (var index = 0; index < question.Choices.Count; index++)
         {
             var radio = new RadioButton
@@ -217,37 +261,150 @@ internal sealed class LinuxPhibyTestPanel : StackPanel
                 Content = question.Choices[index],
                 GroupName = group,
                 Tag = index,
-                IsEnabled = !_run.CurrentAnswered,
-                IsChecked = _run.CurrentAnswered && _run.CurrentAnswer?.Choice == index
+                IsEnabled = !answered,
+                IsChecked = answered && _run.CurrentAnswer?.Choice == index
             };
             _radios.Add(radio);
             _questionHost.Children.Add(radio);
         }
-
-        _sure.IsChecked = false;
-        _sure.IsEnabled = !_run.CurrentAnswered;
-        _hint.IsVisible = _run.CanRequestHint;
-        _hint.IsEnabled = _run.CanRequestHint && !_busy;
-        _validate.IsVisible = !_run.CurrentAnswered;
-        _validate.IsEnabled = !_run.CurrentAnswered && !_busy;
-        _next.IsVisible = _run.CurrentAnswered;
-        _next.IsEnabled = _run.CurrentAnswered && !_busy;
-        if (_run.CurrentAnswer is { } answer) ShowVerdict(answer);
     }
 
-    private void Validate()
+    private void RenderNumeric(TestQuestion question, bool answered)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        _numericValue = LinuxAccessibility.Name(
+            new TextBox { Width = 160, PlaceholderText = "Valeur", IsEnabled = !answered, Text = answered ? _run?.CurrentAnswer?.Given ?? "" : "" },
+            "Valeur de la réponse");
+        row.Children.Add(_numericValue);
+        if (question.UnitChoices.Count > 0)
+        {
+            _unitChoice = LinuxAccessibility.Name(
+                new ComboBox { ItemsSource = question.UnitChoices, SelectedIndex = -1, Width = 110, IsEnabled = !answered, PlaceholderText = "unité" },
+                "Unité de la réponse");
+            if (answered && _run?.CurrentAnswer is { } answer)
+                _unitChoice.SelectedItem = question.UnitChoices.FirstOrDefault(unit => answer.Given.EndsWith(" " + unit, StringComparison.Ordinal));
+            row.Children.Add(_unitChoice);
+        }
+        else if (!string.IsNullOrWhiteSpace(question.Unit))
+        {
+            row.Children.Add(new TextBlock { Text = question.Unit, VerticalAlignment = VerticalAlignment.Center });
+        }
+        _questionHost.Children.Add(row);
+    }
+
+    private void RenderOpen(TestQuestion question, bool answered)
+    {
+        _openAnswer = LinuxAccessibility.Name(
+            new TextBox
+            {
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                MinHeight = 90,
+                PlaceholderText = "En une ou deux phrases…",
+                IsEnabled = !answered,
+                Text = answered ? _run?.CurrentAnswer?.Given ?? "" : ""
+            },
+            "Ta réponse");
+        _questionHost.Children.Add(_openAnswer);
+    }
+
+    private async Task ValidateAsync()
     {
         if (_run is null || _run.CurrentAnswered || _busy) return;
-        var selected = _radios.FirstOrDefault(radio => radio.IsChecked == true);
-        if (selected?.Tag is not int choice)
+        var question = _run.CurrentQuestion;
+        var sure = _sure.IsChecked == true;
+
+        if (question.Kind == "qcm")
         {
-            _feedback.Text = "Choisis une réponse avant de valider.";
+            var selected = _radios.FirstOrDefault(radio => radio.IsChecked == true);
+            if (selected?.Tag is not int choice)
+            {
+                _feedback.Text = "Choisis une réponse avant de valider.";
+                return;
+            }
+
+            ShowAnswer(_run.Submit(choice, sure));
             return;
         }
 
-        var answer = _run.Submit(choice, _sure.IsChecked == true);
+        if (question.Kind == "numeric")
+        {
+            var value = _numericValue?.Text?.Trim() ?? "";
+            if (value.Length == 0)
+            {
+                _feedback.Text = "Écris une valeur avant de valider.";
+                return;
+            }
+            if (_unitChoice is not null && _unitChoice.SelectedItem is not string)
+            {
+                _feedback.Text = "Choisis une unité avant de valider.";
+                return;
+            }
+            var unit = _unitChoice?.SelectedItem as string ?? "";
+            ShowAnswer(_run.SubmitNumeric(value, unit, sure));
+            return;
+        }
+
+        var text = _openAnswer?.Text?.Trim() ?? "";
+        if (text.Length == 0)
+        {
+            _feedback.Text = "Écris une réponse avant de valider.";
+            return;
+        }
+        await GradeOpenAsync(question, text, sure);
+    }
+
+    private async Task GradeOpenAsync(TestQuestion question, string text, bool sure)
+    {
+        _busy = true;
+        BusyChanged?.Invoke(true);
+        _validate.IsEnabled = false;
+        _hint.IsEnabled = false;
+        _validate.Content = "Phiby corrige…";
+        try
+        {
+            var reply = new StringBuilder();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+            var chat = new PhibyChat([]);
+            await chat.AskAsync(_client(), _choice(), "Tu es le professeur qui corrige un test.",
+                PhibyTestPrompt.GradeOpen(question, text), evt =>
+                {
+                    if (evt is AgentText delta) reply.Append(delta.Text);
+                }, cts.Token);
+
+            if (_run is null) return;
+            var grade = PhibyTestPrompt.ParseGrade(reply.ToString());
+            var ok = grade?.Ok ?? false;
+            var comment = grade is { Comment.Length: > 0 } parsed ? parsed.Comment
+                : grade is null ? "Je n’ai pas pu corriger : compare avec la réponse attendue."
+                : question.Explanation;
+            ShowAnswer(_run.SubmitGraded(ok, text, question.Reference, comment, sure));
+        }
+        catch (OperationCanceledException)
+        {
+            if (_run is not null)
+                ShowAnswer(_run.SubmitGraded(false, text, question.Reference, "La correction n’est pas arrivée à temps. Compare avec la réponse attendue.", sure));
+        }
+        catch (Exception ex)
+        {
+            LinuxDiagnosticLog.RecordFault("assistant", ex);
+            if (_run is not null)
+                ShowAnswer(_run.SubmitGraded(false, text, question.Reference, "Je n’ai pas pu corriger (" + ex.Message + "). Compare avec la réponse attendue.", sure));
+        }
+        finally
+        {
+            _busy = false;
+            BusyChanged?.Invoke(false);
+        }
+    }
+
+    private void ShowAnswer(LinuxPhibyTestAnswer answer)
+    {
         ShowVerdict(answer);
         foreach (var radio in _radios) radio.IsEnabled = false;
+        if (_numericValue is not null) _numericValue.IsEnabled = false;
+        if (_unitChoice is not null) _unitChoice.IsEnabled = false;
+        if (_openAnswer is not null) _openAnswer.IsEnabled = false;
         _sure.IsEnabled = false;
         _hint.IsVisible = false;
         _validate.IsVisible = false;
@@ -345,11 +502,19 @@ internal sealed class LinuxPhibyTestPanel : StackPanel
         foreach (var question in result.Questions.Where(question => !question.Answered || question.Answer?.Correct != true))
         {
             var number = result.Questions.ToList().IndexOf(question) + 1;
-            var given = question.Answer is null ? "sans réponse" : question.Question.Choices[question.Answer.Choice];
-            lines.Add($"{number}. {question.Question.Prompt} — ta réponse : {given} ; attendu : {question.Question.Choices[question.Question.CorrectIndex]}.");
+            var given = question.Answer is null ? "sans réponse" : question.Answer.Given;
+            lines.Add($"{number}. {question.Question.Prompt} — ta réponse : {given} ; attendu : {ExpectedText(question.Question, question.Answer)}.");
         }
         return string.Join("\n", lines);
     }
+
+    private static string ExpectedText(TestQuestion question, LinuxPhibyTestAnswer? answer) =>
+        answer?.Expected ?? question.Kind switch
+        {
+            "qcm" => question.Choices[question.CorrectIndex],
+            "numeric" => NumericAnswer.Display(question),
+            _ => question.Reference
+        };
 
     private void SaveHistory(LinuxPhibyTestResult result)
     {
@@ -362,8 +527,8 @@ internal sealed class LinuxPhibyTestPanel : StackPanel
                     entry.Question.Kind,
                     entry.Question.Prompt,
                     entry.Question.Data,
-                    entry.Answer is null ? "" : entry.Question.Choices[entry.Answer.Choice],
-                    entry.Question.Choices[entry.Question.CorrectIndex],
+                    entry.Answer?.Given ?? "",
+                    ExpectedText(entry.Question, entry.Answer),
                     entry.Answered,
                     entry.Answer?.Correct == true,
                     "",

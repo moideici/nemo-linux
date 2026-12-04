@@ -40,6 +40,17 @@ public sealed class LinuxPhibyTestPanelTests
         Assert.Equal(expected, LinuxPhibyTestPanel.NormalizeLevel(value));
     }
 
+    [Theory]
+    [InlineData("QCM", TestForm.Qcm)]
+    [InlineData("Réponses libres", TestForm.Free)]
+    [InlineData("Mélange", TestForm.Mixed)]
+    [InlineData("inconnu", TestForm.Mixed)]
+    [InlineData(null, TestForm.Mixed)]
+    public void Form_selector_maps_to_the_shared_test_form(object? value, TestForm expected)
+    {
+        Assert.Equal(expected, LinuxPhibyTestPanel.NormalizeForm(value));
+    }
+
     [Fact]
     public void Test_history_lives_under_the_private_user_data_directory()
     {

@@ -6,8 +6,8 @@
     "highlights": [
       {
         "icon": "🎯",
-        "title": "Un petit contrôle QCM",
-        "text": "Tape /teste-moi (ou ouvre « Teste-moi » dans Phiby) pour réviser avec un contrôle corrigé dans le panneau : durée, nombre de questions, niveau et thèmes facultatifs."
+        "title": "Un petit contrôle",
+        "text": "Tape /teste-moi (ou ouvre « Teste-moi » dans Phiby) pour réviser avec un contrôle corrigé dans le panneau : QCM, réponses numériques avec unité ou réponses libres, durée, nombre de questions, niveau et thèmes facultatifs."
       },
       {
         "icon": "⌨️",

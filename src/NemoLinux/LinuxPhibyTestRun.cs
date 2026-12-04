@@ -2,7 +2,7 @@ using NemoPc.Core.Ai;
 
 namespace NemoLinux;
 
-internal sealed record LinuxPhibyTestAnswer(int Choice, bool Correct, bool Sure, double Points, string Expected, string Explanation);
+internal sealed record LinuxPhibyTestAnswer(int Choice, bool Correct, bool Sure, double Points, string Expected, string Explanation, string Given = "");
 internal sealed record LinuxPhibyTestQuestionResult(TestQuestion Question, bool Answered, LinuxPhibyTestAnswer? Answer);
 internal sealed record LinuxPhibyTestResult(string Title, int Correct, int Total, double Points, int Hints, int BestStreak, bool TimeUp, IReadOnlyList<LinuxPhibyTestQuestionResult> Questions);
 
@@ -16,8 +16,8 @@ internal sealed class LinuxPhibyTestRun
 
     public LinuxPhibyTestRun(string title, TestSpec spec, IReadOnlyList<TestQuestion> questions)
     {
-        if (questions.Count == 0 || questions.Any(q => q.Kind != "qcm" || q.CorrectIndex < 0 || q.CorrectIndex >= q.Choices.Count))
-            throw new ArgumentException("Le test QCM contient une question invalide.", nameof(questions));
+        if (questions.Count == 0 || questions.Any(Invalid))
+            throw new ArgumentException("Le test contient une question invalide.", nameof(questions));
         Title = string.IsNullOrWhiteSpace(title) ? "Test" : title;
         Spec = spec.Normalized();
         Questions = questions;
@@ -45,22 +45,35 @@ internal sealed class LinuxPhibyTestRun
         _hintsByQuestion[CurrentIndex]++;
     }
 
+    /// <summary>Corrige une réponse QCM.</summary>
     public LinuxPhibyTestAnswer Submit(int choice, bool sure)
     {
-        if (_finished) throw new InvalidOperationException("Le test est terminé.");
-        if (CurrentAnswered) throw new InvalidOperationException("Cette question a déjà été corrigée.");
-        if (choice < 0 || choice >= CurrentQuestion.Choices.Count) throw new ArgumentOutOfRangeException(nameof(choice));
+        var question = CurrentQuestion;
+        if (question.Kind != "qcm") throw new InvalidOperationException("Cette question n’est pas une QCM.");
+        if (choice < 0 || choice >= question.Choices.Count) throw new ArgumentOutOfRangeException(nameof(choice));
+        return Record(choice == question.CorrectIndex, question.Choices[choice], question.Choices[question.CorrectIndex], question.Explanation, sure, choice);
+    }
 
-        var correct = choice == CurrentQuestion.CorrectIndex;
-        var points = correct
-            ? Math.Max(0, (sure ? 1 : 0.5) - _hintsByQuestion[CurrentIndex] * 0.5)
-            : sure ? -0.5 : 0;
-        _points += points;
-        _streak = correct ? _streak + 1 : 0;
-        BestStreak = Math.Max(BestStreak, _streak);
-        var answer = new LinuxPhibyTestAnswer(choice, correct, sure, points, CurrentQuestion.Choices[CurrentQuestion.CorrectIndex], CurrentQuestion.Explanation);
-        _answers.Add(CurrentIndex, answer);
-        return answer;
+    /// <summary>Corrige une réponse « valeur et unité » ; l’unité est exigée seulement si la question en propose une liste.</summary>
+    public LinuxPhibyTestAnswer SubmitNumeric(string value, string unit, bool sure)
+    {
+        var question = CurrentQuestion;
+        if (question.Kind != "numeric") throw new InvalidOperationException("Cette question n’est pas numérique.");
+        var verdict = NumericAnswer.Check(question, value, unit);
+        var note = verdict.Given is null ? "Je n’ai pas lu de nombre dans ta réponse."
+            : verdict.ValueOk && !verdict.UnitOk ? "Bonne valeur, mais pas la bonne unité."
+            : !verdict.ValueOk && verdict.UnitOk ? "L’unité est bonne, mais pas la valeur."
+            : "";
+        var explanation = string.Join(' ', new[] { note, question.Explanation }.Where(text => text.Length > 0));
+        var given = (value.Trim() + (string.IsNullOrWhiteSpace(unit) ? "" : " " + unit)).Trim();
+        return Record(verdict.Ok, given, NumericAnswer.Display(question), explanation, sure);
+    }
+
+    /// <summary>Corrige une réponse libre déjà jugée par le professeur (voir <see cref="PhibyTestPrompt.GradeOpen"/>).</summary>
+    public LinuxPhibyTestAnswer SubmitGraded(bool correct, string given, string expected, string explanation, bool sure)
+    {
+        if (CurrentQuestion.Kind != "open") throw new InvalidOperationException("Cette question n’est pas libre.");
+        return Record(correct, given, expected, explanation, sure);
     }
 
     public bool Advance()
@@ -77,4 +90,28 @@ internal sealed class LinuxPhibyTestRun
             new LinuxPhibyTestQuestionResult(question, _answers.TryGetValue(index, out var answer), answer)).ToList();
         return new LinuxPhibyTestResult(Title, CorrectCount, Questions.Count, Math.Max(0, _points), Hints, BestStreak, timeUp, questions);
     }
+
+    private LinuxPhibyTestAnswer Record(bool correct, string given, string expected, string explanation, bool sure, int choice = -1)
+    {
+        if (_finished) throw new InvalidOperationException("Le test est terminé.");
+        if (CurrentAnswered) throw new InvalidOperationException("Cette question a déjà été corrigée.");
+
+        var points = correct
+            ? Math.Max(0, (sure ? 1 : 0.5) - _hintsByQuestion[CurrentIndex] * 0.5)
+            : sure ? -0.5 : 0;
+        _points += points;
+        _streak = correct ? _streak + 1 : 0;
+        BestStreak = Math.Max(BestStreak, _streak);
+        var answer = new LinuxPhibyTestAnswer(choice, correct, sure, points, expected, explanation, given);
+        _answers.Add(CurrentIndex, answer);
+        return answer;
+    }
+
+    private static bool Invalid(TestQuestion question) => question.Kind switch
+    {
+        "qcm" => question.CorrectIndex < 0 || question.CorrectIndex >= question.Choices.Count || question.Choices.Count < 2,
+        "numeric" => double.IsNaN(question.Answer) || double.IsInfinity(question.Answer),
+        "open" => string.IsNullOrWhiteSpace(question.Reference),
+        _ => true
+    };
 }

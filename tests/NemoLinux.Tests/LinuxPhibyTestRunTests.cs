@@ -59,13 +59,90 @@ public sealed class LinuxPhibyTestRunTests
     }
 
     [Fact]
-    public void Only_valid_qcm_questions_are_accepted()
+    public void Only_valid_questions_are_accepted()
     {
         var invalid = Question(0) with { Kind = "open" };
 
         Assert.Throws<ArgumentException>(() => new LinuxPhibyTestRun("Test", new TestSpec(Questions: 1), [invalid]));
     }
 
+    [Fact]
+    public void Numeric_and_open_questions_are_accepted_in_a_mixed_run()
+    {
+        var run = new LinuxPhibyTestRun("Test", new TestSpec(Questions: 2, Form: TestForm.Mixed), [NumericQuestion(), OpenQuestion()]);
+
+        Assert.Equal("numeric", run.CurrentQuestion.Kind);
+        Assert.True(run.SubmitNumeric("5,4", "J", sure: true).Correct);
+        Assert.True(run.Advance());
+        Assert.Equal("open", run.CurrentQuestion.Kind);
+    }
+
+    [Fact]
+    public void Numeric_answer_checks_the_value_and_the_chosen_unit()
+    {
+        var run = new LinuxPhibyTestRun("Test", new TestSpec(Questions: 1, Form: TestForm.Free), [NumericQuestion()]);
+
+        var answer = run.SubmitNumeric("5,4", "J", sure: true);
+
+        Assert.True(answer.Correct);
+        Assert.Equal("5,4 J", answer.Given);
+        Assert.Equal("5,4 J", answer.Expected);
+        Assert.Equal(1, answer.Points);
+    }
+
+    [Fact]
+    public void Numeric_answer_with_the_wrong_unit_is_false_and_says_so()
+    {
+        var run = new LinuxPhibyTestRun("Test", new TestSpec(Questions: 1, Form: TestForm.Free), [NumericQuestion()]);
+
+        var answer = run.SubmitNumeric("5,4", "kJ", sure: false);
+
+        Assert.False(answer.Correct);
+        Assert.Contains("unité", answer.Explanation);
+        Assert.Contains("kJ", answer.Given);
+    }
+
+    [Fact]
+    public void Numeric_answer_with_the_wrong_value_keeps_the_unit_note()
+    {
+        var run = new LinuxPhibyTestRun("Test", new TestSpec(Questions: 1, Form: TestForm.Free), [NumericQuestion()]);
+
+        var answer = run.SubmitNumeric("6", "J", sure: false);
+
+        Assert.False(answer.Correct);
+        Assert.Contains("valeur", answer.Explanation);
+    }
+
+    [Fact]
+    public void Open_answer_uses_the_professor_verdict_and_source_scoring()
+    {
+        var run = new LinuxPhibyTestRun("Test", new TestSpec(Questions: 1, Form: TestForm.Free), [OpenQuestion()]);
+        run.RecordHint();
+
+        var answer = run.SubmitGraded(true, "L’énergie se conserve.", "L’énergie se conserve.", "Bien vu.", sure: true);
+
+        Assert.True(answer.Correct);
+        Assert.Equal("L’énergie se conserve.", answer.Given);
+        Assert.Equal(0.5, answer.Points);
+        Assert.Equal(1, run.Hints);
+    }
+
+    [Fact]
+    public void Wrong_open_answer_penalises_only_a_confident_answer()
+    {
+        var confident = new LinuxPhibyTestRun("Test", new TestSpec(Questions: 1), [OpenQuestion()]);
+        var unsure = new LinuxPhibyTestRun("Test", new TestSpec(Questions: 1), [OpenQuestion()]);
+
+        Assert.Equal(-0.5, confident.SubmitGraded(false, "Faux", "Juste", "", sure: true).Points);
+        Assert.Equal(0, unsure.SubmitGraded(false, "Faux", "Juste", "", sure: false).Points);
+    }
+
     private static TestQuestion Question(int correctIndex) =>
         new("qcm", "Quelle est la bonne réponse ?", [], ["A", "B"], correctIndex, 0, "", [], 0, 0, "Explication.", "");
+
+    private static TestQuestion NumericQuestion() =>
+        new("numeric", "Quelle est l’énergie ?", ["m = 1,2 kg", "v = 3 m/s"], [], -1, 5.4, "J", ["J", "kJ"], 0.05, 0, "On applique la formule.", "");
+
+    private static TestQuestion OpenQuestion() =>
+        new("open", "Explique la conservation de l’énergie.", [], [], -1, 0, "", [], 0, 0, "Explication.", "L’énergie se conserve.");
 }

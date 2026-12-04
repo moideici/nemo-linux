@@ -1,5 +1,27 @@
 [
   {
+    "id": "2026-12-04-mise-a-jour",
+    "date": "2026-12-04",
+    "title": "Mise à jour en un clic et calculatrice",
+    "highlights": [
+      {
+        "icon": "⬆️",
+        "title": "Nemo se met à jour tout seul",
+        "text": "Réglages › Nouveautés et mise à jour : Nemo cherche la dernière version, vérifie la taille et le SHA-256 du paquet, l'installe, le teste, puis se relance. Si la nouvelle version ne démarre pas, l'ancienne est remise en place et le résultat t'est annoncé au démarrage suivant."
+      },
+      {
+        "icon": "🧮",
+        "title": "La calculatrice de Phiby",
+        "text": "Le bouton « Calculatrice » du panneau Phiby, ou Ctrl+K / Alt+K, ouvre la même calculatrice que sur Windows : mémoire, historique, degrés ou radians et copie du résultat. Le calcul passe par l'analyseur sûr de Nemo, jamais par un eval."
+      },
+      {
+        "icon": "🔔",
+        "title": "Les relectures à voir",
+        "text": "Jacob affiche le nombre de relectures qui n'ont pas encore été lues et ouvre la première d'un clic, comme la cloche de la version Windows."
+      }
+    ]
+  },
+  {
     "id": "2026-12-04-teste-moi",
     "date": "2026-12-04",
     "title": "Phiby : teste-moi et commandes rapides",

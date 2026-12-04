@@ -50,6 +50,7 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
     private readonly Button _clearReviewFile = new() { Content = "Oublier le fichier" };
     private readonly Button _review = new() { Content = "Faire relire par Jacob", IsEnabled = false };
     private readonly Button _submitAnyway = new() { Content = "Rendre quand même" };
+    private readonly Button _unseenReviews = new() { Content = "Relectures à voir" };
     private readonly CheckBox _allowScreenReview = new() { Content = "Autoriser l’écran pour le chat et les relectures" };
     private readonly CheckBox _allowClipboard = new() { Content = "Autoriser le presse-papiers dans le chat Jacob" };
     private readonly CheckBox _allowFolder = new() { Content = "Autoriser la lecture du dossier choisi dans le chat Jacob" };
@@ -173,6 +174,8 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         var refresh = new Button { Content = "Actualiser les devoirs" };
         refresh.Click += async (_, _) => await RefreshAsync();
         Children.Add(refresh);
+        _unseenReviews.Click += async (_, _) => await OpenUnseenReviewAsync();
+        Children.Add(_unseenReviews);
         Children.Add(_status);
         Children.Add(_tasks);
         Children.Add(_detail);
@@ -262,6 +265,24 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
             _status.Text = "Relecture prête : résultat affiché pour ce devoir.";
         });
     }
+
+    /// <summary>La « cloche » de la page Windows : ouvrir la première relecture qui n'a pas encore été lue.</summary>
+    private async Task OpenUnseenReviewAsync()
+    {
+        var engine = _runtime.Engine;
+        var target = FirstUnseenReviewId(engine.View().Entries);
+        if (target is null)
+        {
+            _status.Text = "Aucune relecture en attente.";
+            return;
+        }
+        await HandleAsync(new JacobCommand.OpenReview(target));
+        _status.Text = "Relecture ouverte : le résultat est affiché pour ce devoir.";
+    }
+
+    /// <summary>Le premier devoir dont la relecture existe mais n'a pas encore été lue.</summary>
+    internal static string? FirstUnseenReviewId(IEnumerable<HomeworkEntry> entries) =>
+        entries.FirstOrDefault(e => e.State.Review is { Result: not null, Seen: false })?.Item.Id;
 
     private async Task RefreshAsync()
     {
@@ -464,6 +485,9 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         _steps.Children.Clear();
         _reviewResults.Children.Clear();
         var reviewBusy = view.Entries.Any(e => engine.ReviewRunning(e.Item.Id));
+        var unseen = engine.UnseenReviews;
+        _unseenReviews.Content = unseen > 0 ? $"Relectures à voir ({unseen})" : "Relectures à voir";
+        _unseenReviews.IsEnabled = unseen > 0 && !_busy && !engine.ChatBusy;
         _chooseReviewFile.IsEnabled = _clearReviewFile.IsEnabled = !reviewBusy && !_busy;
         _allowScreenReview.IsEnabled = _allowClipboard.IsEnabled = !reviewBusy && !_busy;
         _chooseFolder.IsEnabled = _clearFolder.IsEnabled = _allowFolder.IsEnabled = _allowFileEdits.IsEnabled = !reviewBusy && !_busy;

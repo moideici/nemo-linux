@@ -25,6 +25,14 @@ bind = SUPER, J, exec, nemo-linux --jacob
 
 The Settings tab shows these lines with a copy button. If you installed with the script instead of the package, use `~/.local/opt/nemo-linux/NemoLinux` as the command.
 
+## Updating
+
+A script installation (`~/.local/opt/nemo-linux`) updates itself from the **Settings → Nouveautés et mise à jour** panel, like the Windows app: Nemo reads the release manifest, downloads the package, checks its size and SHA-256, then `scripts/update-linux.sh` swaps the installation, starts the new version with `--self-check` and relaunches it. If the new version does not start, the previous one is put back and the result is announced at the next launch. A package installation (`/opt/nemo-linux`) is updated by the package manager (`yay -Syu nemo-linux-git` or `paru -Syu`), and Nemo says so instead of touching system files.
+
+The manifest is read from `https://github.com/moideici/nemo-linux/releases/latest/download/manifest.json`; set `NEMO_LINUX_UPDATE_MANIFEST` to point at another address (a local server, for example). `scripts/make-release-manifest.sh <zip> <version>` writes a manifest for a published build.
+
+Phiby also has the calculator of the Windows app: the **Calculatrice** button in the Phiby panel, or `Ctrl+K` / `Alt+K`, opens it. It uses the same safe parser as the core (never `eval`), keeps a memory and the four last calculations, and switches between degrees and radians. Jacob counts the reviews that have not been read yet and opens the first one with the **Relectures à voir** button.
+
 ## Run from source
 
 - .NET 10 SDK
@@ -56,7 +64,7 @@ Each successful GitHub Actions run publishes a downloadable `nemo-linux-linux-x6
 
 Run the portable upstream core tests with `dotnet test tests/NemoPc.Tests -c Release --settings tests/linux.runsettings`. Run Linux settings tests with `dotnet test tests/NemoLinux.Tests -c Release`. The Windows-only source and packaging checks are excluded because this repository does not include the Windows UI/helper. Windows-path, Windows-updater and Windows-helper policy tests are excluded from the Linux run; Linux-specific replacements belong with the Linux integrations that implement those features.
 
-Run the complete offline verification with `./scripts/test-linux.py --report nemo-linux-test-report.json`. This executable runs the Release build, both test suites, a self-contained Linux x64 publish and the install/uninstall smoke test. It emits the same machine-readable JSON to stdout and the report file, including test counts and failure output. Add `--publish-output ./artifacts/nemo-linux` to keep the Linux app after verification. It needs Python 3.10+ and the .NET 10 SDK, but no Nemo, ÉcoleDirecte or AI-provider account. Set `NEMO_DOTNET` if the `dotnet` executable is outside `PATH`.
+Run the complete offline verification with `./scripts/test-linux.py --report nemo-linux-test-report.json`. This executable runs the Release build, both test suites, a self-contained Linux x64 publish, the install/uninstall smoke test and the update/rollback smoke test. It emits the same machine-readable JSON to stdout and the report file, including test counts and failure output. Add `--publish-output ./artifacts/nemo-linux` to keep the Linux app after verification. It needs Python 3.10+ and the .NET 10 SDK, but no Nemo, ÉcoleDirecte or AI-provider account. Set `NEMO_DOTNET` if the `dotnet` executable is outside `PATH`.
 
 Upstream source and licensing details for the reused core and tests are recorded in [the porting plan](docs/PORTING_PLAN.md).
 

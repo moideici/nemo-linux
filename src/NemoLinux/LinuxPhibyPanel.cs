@@ -54,6 +54,9 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private readonly Button _send = new() { Content = "Envoyer", IsEnabled = false };
     private readonly Button _stop = new() { Content = "Arrêter Phiby", IsVisible = false };
     private readonly Button _reset = new() { Content = "Nouvelle conversation", IsEnabled = false };
+    private readonly Button _calculator = new() { Content = "Calculatrice" };
+    private readonly LinuxCalculatorSession _calculatorSession = new();
+    private LinuxCalculatorWindow? _calculatorWindow;
     private LinuxPhibyAccount? _account;
     private PhibyChat _chat = new([]);
     private readonly LinuxPhibyEnvironment _environment = new();
@@ -183,6 +186,23 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             e.Handled = true;
             await SendAsync(interpretSlashCommand: true);
         }
+    }
+
+    /// <summary>La calculatrice de Phiby, comme sur Windows : Ctrl+K ou Alt+K dans le panneau, ou le bouton « Calculatrice ».</summary>
+    private void OpenCalculator()
+    {
+        if (_calculatorWindow is { } existing && existing.IsVisible)
+        {
+            existing.Activate();
+            existing.Focus();
+            return;
+        }
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        var calculator = new LinuxCalculatorWindow(_calculatorSession);
+        _calculatorWindow = calculator;
+        calculator.Closed += (_, _) => _calculatorWindow = null;
+        if (owner is not null) calculator.Show(owner);
+        else calculator.Show();
     }
 
     private async Task ChooseSlashCommandAsync(string name)
@@ -315,7 +335,16 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         actions.Children.Add(_send);
         actions.Children.Add(_stop);
         actions.Children.Add(_reset);
+        actions.Children.Add(_calculator);
         Children.Add(actions);
+        _calculator.Click += (_, _) => OpenCalculator();
+        KeyDown += (_, e) =>
+        {
+            if (e.Key != Avalonia.Input.Key.K) return;
+            if (!e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control) && !e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Alt)) return;
+            e.Handled = true;
+            OpenCalculator();
+        };
         _chat = CreateChat();
         _provider.SelectionChanged += (_, _) => { UpdateDefaultModel(); UpdateProviderControls(); };
         LoadSettings();

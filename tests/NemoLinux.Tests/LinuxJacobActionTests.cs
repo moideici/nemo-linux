@@ -77,6 +77,52 @@ public sealed class LinuxJacobActionTests
         Assert.Equal(expected, LinuxJacobPanel.OnlineSubmissionNote(submitOnline));
     }
 
+    [Fact]
+    public void The_unseen_review_button_targets_the_first_unread_review()
+    {
+        var entries = new[]
+        {
+            Entry("devoir-1", seen: true),
+            Entry("devoir-2", seen: false),
+            Entry("devoir-3", seen: false)
+        };
+
+        Assert.Equal("devoir-2", LinuxJacobPanel.FirstUnseenReviewId(entries));
+    }
+
+    [Fact]
+    public void The_unseen_review_button_stays_empty_without_review()
+    {
+        Assert.Null(LinuxJacobPanel.FirstUnseenReviewId([]));
+        Assert.Null(LinuxJacobPanel.FirstUnseenReviewId([Entry("devoir-1", seen: true)]));
+        Assert.Null(LinuxJacobPanel.FirstUnseenReviewId([EntryWithoutReview("devoir-1")]));
+    }
+
+    private static HomeworkEntry Entry(string id, bool seen)
+    {
+        var at = new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
+        var review = new StoredReview("result", new ReviewResult([], [], [], "test", at), [], at, null, seen);
+        var state = new TaskState { Review = review };
+        return new HomeworkEntry(
+            new HomeworkItem(id, "Maths", "Exercice", [], null, null, false, false, false),
+            state,
+            HomeworkStatus.Todo,
+            HomeworkGroup.Week,
+            20,
+            "estimate",
+            null);
+    }
+
+    private static HomeworkEntry EntryWithoutReview(string id) =>
+        new(
+            new HomeworkItem(id, "Maths", "Exercice", [], null, null, false, false, false),
+            new TaskState(),
+            HomeworkStatus.Todo,
+            HomeworkGroup.Week,
+            20,
+            "estimate",
+            null);
+
     [Theory]
     [InlineData(HomeworkStatus.Done, true, " (aussi dans EcoleDirecte)")]
     [InlineData(HomeworkStatus.Done, false, "")]

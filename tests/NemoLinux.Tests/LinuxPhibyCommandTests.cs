@@ -55,7 +55,7 @@ public sealed class LinuxPhibyCommandTests
     }
 
     [Theory]
-    [InlineData("/", "indice,etapes,corrige,reponse,prof,nouveau")]
+    [InlineData("/", "indice,etapes,corrige,teste-moi,reponse,prof,nouveau")]
     [InlineData("/COR", "corrige")]
     [InlineData("/etapes après", "etapes")]
     [InlineData("question normale", "")]
@@ -72,11 +72,23 @@ public sealed class LinuxPhibyCommandTests
     [InlineData("corrige")]
     [InlineData("/corriger")]
     [InlineData("/corrigeur")]
-    [InlineData("/teste-moi")]
     [InlineData("/inconnu")]
     public void Non_matching_input_is_not_dispatched_as_correction(string input)
     {
         Assert.Null(LinuxPhibyPanel.ParseSlashCommand(input));
+    }
+
+    [Theory]
+    [InlineData("/teste-moi", "/teste-moi", "")]
+    [InlineData("  /TESTE-MOI  fractions et équations  ", "/teste-moi fractions et équations", "fractions et équations")]
+    public void Test_command_starts_a_qcm_test_with_the_typed_topic(string input, string expectedDisplay, string expectedTopic)
+    {
+        var command = Assert.IsType<LinuxPhibyPanel.PhibyCommand>(LinuxPhibyPanel.ParseSlashCommand(input));
+
+        Assert.Equal(expectedDisplay, command.DisplayText);
+        Assert.Equal(expectedTopic, command.Prompt);
+        Assert.Equal("test", command.Action);
+        Assert.False(command.RequiresContext);
     }
 
     [Theory]

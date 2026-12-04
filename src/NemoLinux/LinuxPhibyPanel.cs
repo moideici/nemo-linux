@@ -26,6 +26,8 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private readonly TextBox _transcript = new() { IsReadOnly = true, AcceptsReturn = true, MinHeight = 160, TextWrapping = TextWrapping.Wrap };
     private readonly WrapPanel _quickActions = new() { IsVisible = false };
     private readonly StackPanel _slashMenu = new() { Spacing = 2, IsVisible = false };
+    private readonly LinuxPhibyTestPanel _testPanel;
+    private readonly Expander _testExpander;
     private readonly ComboBox _subject = LinuxAccessibility.Name(new ComboBox { ItemsSource = new[] { "Auto" }.Concat(PhibyPrompt.Subjects).ToArray(), SelectedIndex = 0 }, "Matière du professeur Phiby");
     private readonly TextBlock _fileLabel = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _folderLabel = new() { TextWrapping = TextWrapping.Wrap };
@@ -87,6 +89,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         new("indice", "un coup de pouce, sans la réponse"),
         new("etapes", "on avance pas à pas"),
         new("corrige", "vérifie mon fichier ou mon écran"),
+        new("teste-moi", "un petit contrôle QCM"),
         new("reponse", "je force : la réponse directe"),
         new("prof", "changer de matière"),
         new("nouveau", "nouvelle conversation")
@@ -117,6 +120,8 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             return new PhibyCommand("", "", RequiresContext: false, Action: "prof");
         if (string.Equals(commandName, "corrige", StringComparison.OrdinalIgnoreCase))
             return new PhibyCommand("/corrige" + suffix, CorrectionPrompt + suffix, RequiresContext: true);
+        if (string.Equals(commandName, "teste-moi", StringComparison.OrdinalIgnoreCase))
+            return new PhibyCommand("/teste-moi" + suffix, arguments, RequiresContext: false, Action: "test");
 
         var quickAction = FindQuickAction(commandName);
         if (quickAction is null) return null;
@@ -196,6 +201,25 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     public LinuxPhibyPanel()
     {
         Spacing = 10;
+        _testPanel = new LinuxPhibyTestPanel(
+            () => _account is null
+                ? throw new InvalidOperationException("Enregistre d’abord un fournisseur Phiby.")
+                : _store.CreateClient(_http, _account),
+            () => new ModelEffort(_account!.Settings.Model, "auto"),
+            SelectedSubject,
+            () => LinuxPhibyTestPanel.HistoryPath());
+        _testPanel.StatusChanged += message => _status.Text = message;
+        _testPanel.BusyChanged += busy =>
+        {
+            _busy = busy;
+            UpdateActions(includeTest: false);
+        };
+        _testExpander = new Expander
+        {
+            Header = "Teste-moi : un petit contrôle QCM",
+            Content = _testPanel,
+            IsExpanded = false
+        };
         Children.Add(new TextBlock { Text = "Phiby, ton compagnon de révision", FontSize = 20, FontWeight = FontWeight.SemiBold });
         Children.Add(new TextBlock
         {
@@ -279,6 +303,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             _quickActions.Children.Add(button);
         }
         Children.Add(_quickActions);
+        Children.Add(_testExpander);
         Children.Add(_question);
         Children.Add(_slashMenu);
         _question.TextChanged += (_, _) => UpdateSlashSuggestions();
@@ -621,8 +646,9 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         catch (Exception ex) { LinuxDiagnosticLog.RecordFault("assistant", ex); _status.Text = "Impossible d'oublier la clé Phiby : " + ex.Message; }
     }
 
-    private void UpdateActions()
+    private void UpdateActions(bool includeTest = true)
     {
+        if (includeTest) _testExpander.IsEnabled = !_busy;
         _send.IsEnabled = _account is not null && !_busy;
         _question.IsEnabled = !_busy;
         _stop.IsVisible = _busy;
@@ -652,6 +678,14 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         {
             _question.Text = "";
             _subject.IsDropDownOpen = true;
+            return;
+        }
+        if (command?.Action == "test")
+        {
+            _question.Text = "";
+            _slashMenu.IsVisible = false;
+            _testExpander.IsExpanded = true;
+            await _testPanel.StartAsync(command.Prompt);
             return;
         }
         if (_account is null) return;

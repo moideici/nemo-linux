@@ -34,6 +34,7 @@ internal sealed class LinuxPhibyTestRun
     public int AnsweredCount => _answers.Count;
     public bool IsFinished => _finished;
     public bool CurrentAnswered => _answers.ContainsKey(CurrentIndex);
+    public LinuxPhibyTestAnswer? CurrentAnswer => _answers.TryGetValue(CurrentIndex, out var answer) ? answer : null;
     public bool CanRequestHint => Spec.Hints && Hints < TestSpec.MaxHints && !CurrentAnswered && !_finished;
     public TestQuestion CurrentQuestion => Questions[CurrentIndex];
 

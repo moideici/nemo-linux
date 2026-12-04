@@ -74,6 +74,16 @@ internal static class LinuxDiagnosticLog
         "task" => "task",
         "background" => "background",
         "unhandled" => "unhandled",
+        "account" => "account",
+        "systemd" => "systemd",
+        "school" => "school",
+        "sync" => "sync",
+        "session" => "session",
+        "settings" => "settings",
+        "assistant" => "assistant",
+        "browser" => "browser",
+        "file" => "file",
+        "desktop" => "desktop",
         _ => "application"
     };
 

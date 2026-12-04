@@ -119,8 +119,10 @@ internal sealed class LinuxPhibyEnvironment : IPhibyEnvironment
 
 internal static class LinuxPhibyToolSource
 {
-    public static IToolSource Create(LinuxPhibyEnvironment environment, Func<PhibyPermissions> permissions, Func<string> coursesFolder) =>
-        new FilteredToolSource(new PhibyTools(permissions, coursesFolder, environment), name => IsAllowed(name, permissions(), environment.Document is not null));
+    public static IToolSource Create(LinuxPhibyEnvironment environment, Func<PhibyPermissions> permissions, Func<string> coursesFolder,
+        IPhibyApprover? approver = null, Func<string>? backupFolder = null) =>
+        new FilteredToolSource(new PhibyTools(permissions, coursesFolder, environment, approver: approver, backupFolder: backupFolder),
+            name => IsAllowed(name, permissions(), environment.Document is not null));
 
     internal static bool IsAllowed(string name, PhibyPermissions permissions, bool hasChosenFile) => name switch
     {
@@ -128,6 +130,7 @@ internal static class LinuxPhibyToolSource
         "capture_ecran" or "fenetre_active" => permissions.Screen,
         "presse_papiers" => permissions.Clipboard,
         "lister_dossier" or "chercher_dans_dossier" or "lire_fichier" => permissions.Folder,
+        "modifier_fichier" => permissions.Folder && permissions.Edit,
         _ => false
     };
 }

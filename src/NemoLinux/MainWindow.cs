@@ -27,18 +27,20 @@ internal sealed class MainWindow : Window
     private readonly StackPanel _phibyContent = new() { Spacing = 12 };
     private readonly StackPanel _ecoleDirecteHost = new() { Spacing = 10 };
     private readonly StackPanel _jacobHost = new() { Spacing = 10 };
+    private readonly TabControl _tabs = LinuxAccessibility.Name(new TabControl(), "Sections principales de Nemo");
     private readonly LinuxPhibyPanel _phibyPanel = new();
     private readonly List<Button> _reviewListButtons = [];
     private readonly Border _planHost = new();
     private readonly Border _dashboardHost = new();
     private readonly StackPanel _sessionHost = new() { Spacing = 8 };
-    private readonly TextBlock _status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly TextBlock _status = LinuxAccessibility.Name(
+        new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap }, "État Nemo");
     private readonly TextBlock _scheduleNotice = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly TextBlock _connectionTitle = new() { Text = "Connexion", FontSize = 20, FontWeight = Avalonia.Media.FontWeight.SemiBold };
     private readonly TextBlock _connectionHint = new() { Text = "Relie Nemo depuis ton compte ou saisis un jeton. Il est conservé dans le trousseau Linux, jamais dans le fichier de réglages.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly TextBlock _linkHint = new() { Text = "Sur le site Nemo : Réglages et outils → Relier un appareil. Saisis ici le code affiché (ou colle son lien). Le code est à usage unique et expire après 5 minutes.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly TextBlock _manualLinkHint = new() { Text = "Ou relie ce PC manuellement :", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) };
-    private readonly TextBox _linkCode = new() { PlaceholderText = "ABCD-EFGH ou lien /lier/…" };
+    private readonly TextBox _linkCode = LinuxAccessibility.Name(new TextBox { PlaceholderText = "ABCD-EFGH ou lien /lier/…" }, "Code de liaison Nemo");
     private readonly DispatcherTimer _schedulerTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private AppConfig? _config;
     private Plan? _plan;
@@ -49,18 +51,19 @@ internal sealed class MainWindow : Window
     private DateTimeOffset _planObtainedAt;
     private bool _startingPlannedSession;
     private bool _sessionNotesEdited;
+    private bool _shutdownRequested;
     private readonly CheckBox _autostartToggle = new() { Content = "Démarrer Nemo à l'ouverture de session" };
-    private readonly ComboBox _appearanceChoice = new() { Width = 190 };
-    private TextBox _server = new() { Text = AppConfig.DefaultServerUrl, PlaceholderText = AppConfig.DefaultServerUrl };
-    private TextBox _token = new() { PlaceholderText = "Jeton Nemo (nm_…)", PasswordChar = '●' };
+    private readonly ComboBox _appearanceChoice = LinuxAccessibility.Name(new ComboBox { Width = 190 }, "Apparence de Nemo");
+    private TextBox _server = LinuxAccessibility.Name(new TextBox { Text = AppConfig.DefaultServerUrl, PlaceholderText = AppConfig.DefaultServerUrl }, "Adresse HTTPS du serveur Nemo");
+    private TextBox _token = LinuxAccessibility.Name(new TextBox { PlaceholderText = "Jeton Nemo (nm_…)", PasswordChar = '●' }, "Jeton d’accès Nemo");
     private readonly Button _linkAccount = new() { Content = "Relier ce PC avec un code" };
     private readonly Button _connect = new() { Content = "Se connecter avec un jeton" };
     private Button _sync = new() { Content = "Actualiser le planning", IsEnabled = false };
     private Button _review = new() { Content = "Démarrer la révision du jour", IsEnabled = false };
     private Button _startSession = new() { Content = "Démarrer une séance de 25 min", IsEnabled = false };
-    private readonly ComboBox _sessionDuration = new() { Width = 120, SelectedIndex = 1 };
-    private readonly TextBox _sessionTopic = new() { MaxLength = 80, PlaceholderText = "Ex. : fractions, accords du participe passé" };
-    private readonly TextBox _sessionNotes = new() { MaxLength = 400, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 60, PlaceholderText = "Notions du cours vues aujourd'hui (facultatif)" };
+    private readonly ComboBox _sessionDuration = LinuxAccessibility.Name(new ComboBox { Width = 120, SelectedIndex = 1 }, "Durée de séance");
+    private readonly TextBox _sessionTopic = LinuxAccessibility.Name(new TextBox { MaxLength = 80, PlaceholderText = "Ex. : fractions, accords du participe passé" }, "Matière ou thème de la séance");
+    private readonly TextBox _sessionNotes = LinuxAccessibility.Name(new TextBox { MaxLength = 400, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 60, PlaceholderText = "Notions du cours vues aujourd'hui (facultatif)" }, "Notes de cours facultatives");
     private readonly Button _prepareWithPhiby = new() { Content = "Préparer cette séance avec Phiby" };
     private Button _resumeSession = new() { Content = "Reprendre la séance", IsVisible = false };
     private Button _checkSession = new() { Content = "Vérifier si la séance est terminée", IsVisible = false };
@@ -163,17 +166,16 @@ internal sealed class MainWindow : Window
             BorderBrush = Avalonia.Media.Brushes.Gray,
             Child = _phibyPanel
         });
-        var tabs = new TabControl();
-        tabs.Items.Add(new TabItem { Header = "Accueil", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _homeContent } });
-        tabs.Items.Add(new TabItem { Header = "ÉcoleDirecte", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _ecoleDirecteHost } });
-        tabs.Items.Add(new TabItem { Header = "Phiby", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _phibyContent } });
-        tabs.Items.Add(new TabItem { Header = "Jacob", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _jacobHost } });
-        tabs.Items.Add(new TabItem { Header = "Réglages", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _settingsContent } });
+        _tabs.Items.Add(new TabItem { Header = "Accueil", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _homeContent } });
+        _tabs.Items.Add(new TabItem { Header = "ÉcoleDirecte", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _ecoleDirecteHost } });
+        _tabs.Items.Add(new TabItem { Header = "Phiby", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _phibyContent } });
+        _tabs.Items.Add(new TabItem { Header = "Jacob", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _jacobHost } });
+        _tabs.Items.Add(new TabItem { Header = "Réglages", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _settingsContent } });
         _homeContent.Children.Add(_status);
         AddDiagnosticsPanel();
         AddSoftBlockPanel();
-        Content = tabs;
-        _phibyPanel.BringPhibyIntoViewRequested += () => Dispatcher.UIThread.Post(() => tabs.SelectedIndex = 2);
+        Content = _tabs;
+        _phibyPanel.BringPhibyIntoViewRequested += () => Dispatcher.UIThread.Post(() => _tabs.SelectedIndex = 2);
 
         try
         {
@@ -184,8 +186,10 @@ internal sealed class MainWindow : Window
                 SetConnected(true);
             }
         }
+
         catch (Exception ex)
         {
+            LinuxDiagnosticLog.RecordFault("account", ex);
             SetStatus("Réglages enregistrés, mais le trousseau est indisponible : " + ex.Message);
         }
         Opened += async (_, _) =>
@@ -195,7 +199,7 @@ internal sealed class MainWindow : Window
             if (_scheduleState.AutoStartPlannedSessions || _scheduleState.BackgroundReminders)
             {
                 try { await ConfigureScheduledServiceAsync(); }
-                catch (Exception ex) { SetStatus("Le minuteur systemd utilisateur n'est pas disponible : " + ex.Message); }
+                catch (Exception ex) { LinuxDiagnosticLog.RecordFault("systemd", ex); SetStatus("Le minuteur systemd utilisateur n'est pas disponible : " + ex.Message); }
             }
             if (_config is not null) await RefreshAsync();
         };
@@ -207,19 +211,47 @@ internal sealed class MainWindow : Window
             _phibyPanel.Dispose();
             _jacobPanel?.Dispose();
         };
+        Closing += (_, e) =>
+        {
+            if (!LinuxTrayActions.ShouldHideOnWindowClose(_shutdownRequested, TrayAvailable)) return;
+            e.Cancel = true;
+            Hide();
+        };
         _schedulerTimer.Tick += async (_, _) =>
         {
             EvaluateSchedule();
             await _softBlock.CheckAsync(_focusSettings.Load(), _sessions.Load(DateTimeOffset.Now), DateTimeOffset.Now, CancellationToken.None);
             if (_ecoleDirecteRuntime is null) return;
             try { await _ecoleDirecteRuntime.Service.TickAsync(CancellationToken.None); }
-            catch (Exception ex) { SetStatus("Synchronisation ÉcoleDirecte en échec : " + ex.Message); }
+            catch (Exception ex) { LinuxDiagnosticLog.RecordFault("school", ex); SetStatus("Synchronisation ÉcoleDirecte en échec : " + ex.Message); }
         };
         _softBlock.ReturnToNemoRequested += () => Dispatcher.UIThread.Post(() =>
         {
             WindowState = WindowState.Normal;
             Activate();
         });
+    }
+
+    internal bool TrayAvailable { get; set; }
+
+    internal void PrepareForShutdown() => _shutdownRequested = true;
+
+    internal void ActivateFromTray()
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    internal void OpenPhibyFromTray() => OpenTabFromTray(2);
+
+    internal void OpenJacobFromTray() => OpenTabFromTray(3);
+
+    private void OpenTabFromTray(int index)
+    {
+        _tabs.SelectedIndex = index;
+        ActivateFromTray();
     }
 
     private async Task ConnectAsync()
@@ -246,8 +278,8 @@ internal sealed class MainWindow : Window
             SetStatus("Connecté. Jeton conservé dans le trousseau Linux.");
             await RefreshAsync();
         }
-        catch (NemoApiException ex) { SetStatus($"Connexion refusée (HTTP {ex.Status}) : {ex.Message}"); }
-        catch (Exception ex) { SetStatus("Connexion impossible : " + ex.Message); }
+        catch (NemoApiException ex) { LinuxDiagnosticLog.RecordFault("account", ex); SetStatus($"Connexion refusée (HTTP {ex.Status}) : {ex.Message}"); }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("account", ex); SetStatus("Connexion impossible : " + ex.Message); }
     }
 
     private async Task LinkAccountAsync()
@@ -283,8 +315,8 @@ internal sealed class MainWindow : Window
             SetStatus("PC relié. Jeton conservé dans le trousseau Linux.");
             await RefreshAsync();
         }
-        catch (NemoApiException ex) { SetStatus($"Liaison refusée (HTTP {ex.Status}) : {ex.Message}"); }
-        catch (Exception ex) { SetStatus("Liaison impossible : " + ex.Message); }
+        catch (NemoApiException ex) { LinuxDiagnosticLog.RecordFault("account", ex); SetStatus($"Liaison refusée (HTTP {ex.Status}) : {ex.Message}"); }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("account", ex); SetStatus("Liaison impossible : " + ex.Message); }
         finally { _linkAccount.IsEnabled = _config is null; }
     }
 
@@ -325,8 +357,8 @@ internal sealed class MainWindow : Window
             EvaluateSchedule();
             SetStatus(plan.Reliable ? "Planning synchronisé." : plan.ReliableMessage ?? "Planning reçu, mais signalé comme non fiable par le serveur.");
         }
-        catch (NemoApiException ex) { SetStatus($"Erreur serveur (HTTP {ex.Status}) : {ex.Message}"); }
-        catch (Exception ex) { SetStatus("Synchronisation impossible : " + ex.Message); }
+        catch (NemoApiException ex) { LinuxDiagnosticLog.RecordFault("sync", ex); SetStatus($"Erreur serveur (HTTP {ex.Status}) : {ex.Message}"); }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("sync", ex); SetStatus("Synchronisation impossible : " + ex.Message); }
     }
 
     private async Task StartReviewAsync(string? listId = null)
@@ -343,8 +375,8 @@ internal sealed class MainWindow : Window
             OpenExercise(result.ExerciseUrl);
             SetStatus($"Révision prête ({result.Questions} questions). Elle s'ouvre dans ton navigateur.");
         }
-        catch (NemoApiException ex) { SetStatus($"Impossible de démarrer la révision (HTTP {ex.Status}) : {ex.Message}"); }
-        catch (Exception ex) { SetStatus("Impossible de démarrer la révision : " + ex.Message); }
+        catch (NemoApiException ex) { LinuxDiagnosticLog.RecordFault("session", ex); SetStatus($"Impossible de démarrer la révision (HTTP {ex.Status}) : {ex.Message}"); }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("session", ex); SetStatus("Impossible de démarrer la révision : " + ex.Message); }
         finally
         {
             _review.IsEnabled = _config is not null;
@@ -371,8 +403,8 @@ internal sealed class MainWindow : Window
             OpenExercise(result.ExerciseUrl);
             SetStatus($"Séance prête ({result.Minutes} min). Elle s'ouvre dans ton navigateur.");
         }
-        catch (NemoApiException ex) { SetStatus($"Impossible de préparer la séance (HTTP {ex.Status}) : {ex.Message}"); }
-        catch (Exception ex) { SetStatus("Impossible de préparer la séance : " + ex.Message); }
+        catch (NemoApiException ex) { LinuxDiagnosticLog.RecordFault("session", ex); SetStatus($"Impossible de préparer la séance (HTTP {ex.Status}) : {ex.Message}"); }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("session", ex); SetStatus("Impossible de préparer la séance : " + ex.Message); }
         finally { _startSession.IsEnabled = _config is not null; }
     }
 
@@ -470,6 +502,7 @@ internal sealed class MainWindow : Window
         catch (Exception ex)
         {
             _autostartToggle.IsChecked = _autostart.IsEnabled;
+            LinuxDiagnosticLog.RecordFault("settings", ex);
             SetStatus("Impossible de modifier le démarrage automatique : " + ex.Message);
         }
     }
@@ -485,6 +518,7 @@ internal sealed class MainWindow : Window
         catch (Exception ex)
         {
             _appearanceChoice.SelectedIndex = _appearance.Load() switch { "light" => 1, "dark" => 2, _ => 0 };
+            LinuxDiagnosticLog.RecordFault("settings", ex);
             SetStatus("Impossible d'enregistrer l'apparence : " + ex.Message);
         }
     }
@@ -506,6 +540,7 @@ internal sealed class MainWindow : Window
         {
             _scheduleState.SetAutoStartPlannedSessions(previous, DateTimeOffset.Now);
             _autoStartPlannedSessions.IsChecked = previous;
+            LinuxDiagnosticLog.RecordFault("systemd", ex);
             SetStatus("Impossible de configurer systemd --user; le réglage a été annulé : " + ex.Message);
         }
     }
@@ -526,6 +561,7 @@ internal sealed class MainWindow : Window
         {
             _scheduleState.SetBackgroundReminders(previous, DateTimeOffset.Now);
             _backgroundReminders.IsChecked = previous;
+            LinuxDiagnosticLog.RecordFault("systemd", ex);
             SetStatus("Impossible de configurer systemd --user; le réglage a été annulé : " + ex.Message);
         }
     }
@@ -561,7 +597,7 @@ internal sealed class MainWindow : Window
             OpenExercise(session.ExerciseUrl);
             SetStatus("Séance rouverte dans le navigateur. Nemo gardera sa reprise jusqu'à confirmation de fin par le serveur.");
         }
-        catch (Exception ex) { SetStatus("Impossible de reprendre la séance : " + ex.Message); }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("session", ex); SetStatus("Impossible de reprendre la séance : " + ex.Message); }
     }
 
     private async Task CheckSessionAsync()
@@ -580,8 +616,8 @@ internal sealed class MainWindow : Window
             }
             else SetStatus("Le serveur ne confirme pas encore la fin. Tu peux reprendre la séance ou vérifier à nouveau plus tard.");
         }
-        catch (NemoApiException ex) { SetStatus($"Vérification impossible (HTTP {ex.Status}). La reprise est conservée."); }
-        catch (Exception ex) { SetStatus("Vérification impossible : " + ex.Message + " La reprise est conservée."); }
+        catch (NemoApiException ex) { LinuxDiagnosticLog.RecordFault("session", ex); SetStatus($"Vérification impossible (HTTP {ex.Status}). La reprise est conservée."); }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("session", ex); SetStatus("Vérification impossible : " + ex.Message + " La reprise est conservée."); }
         finally { _checkSession.IsEnabled = true; }
     }
 
@@ -643,6 +679,7 @@ internal sealed class MainWindow : Window
         }
         catch (Exception ex)
         {
+            LinuxDiagnosticLog.RecordFault("school", ex);
             _ecoleDirecteHost.Children.Add(new TextBlock { Text = "ÉcoleDirecte indisponible : " + ex.Message, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         }
         try
@@ -659,6 +696,7 @@ internal sealed class MainWindow : Window
         }
         catch (Exception ex)
         {
+            LinuxDiagnosticLog.RecordFault("assistant", ex);
             _jacobHost.Children.Add(new TextBlock { Text = "Jacob indisponible : " + ex.Message, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         }
     }
@@ -684,7 +722,7 @@ internal sealed class MainWindow : Window
             SetConnected(false);
             SetStatus("Compte déconnecté et jeton supprimé du trousseau Linux.");
         }
-        catch (Exception ex) { SetStatus("Déconnexion impossible : " + ex.Message); }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("account", ex); SetStatus("Déconnexion impossible : " + ex.Message); }
     }
 
     private async Task StartPlannedSessionAsync(bool automatic = false)
@@ -733,8 +771,8 @@ internal sealed class MainWindow : Window
             SetStatus($"Créneau démarré ({result.Minutes} min). Le parcours s'ouvre dans ton navigateur.");
             EvaluateSchedule();
         }
-        catch (NemoApiException ex) { SetStatus($"Impossible de démarrer le créneau (HTTP {ex.Status}) : {ex.Message}"); }
-        catch (Exception ex) { SetStatus("Impossible de démarrer le créneau : " + ex.Message); }
+        catch (NemoApiException ex) { LinuxDiagnosticLog.RecordFault("session", ex); SetStatus($"Impossible de démarrer le créneau (HTTP {ex.Status}) : {ex.Message}"); }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("session", ex); SetStatus("Impossible de démarrer le créneau : " + ex.Message); }
         finally
         {
             _startingPlannedSession = false;
@@ -747,9 +785,9 @@ internal sealed class MainWindow : Window
 
     private void AddDiagnosticsPanel()
     {
-        var report = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 180, FontFamily = "monospace" };
-        var logSearch = new TextBox { PlaceholderText = "Filtrer par date, catégorie ou type d'erreur" };
-        var logEntries = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 100, FontFamily = "monospace" };
+        var report = LinuxAccessibility.Name(new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 180, FontFamily = "monospace" }, "Rapport de diagnostic Linux");
+        var logSearch = LinuxAccessibility.Name(new TextBox { PlaceholderText = "Filtrer par date, catégorie ou type d'erreur" }, "Filtrer le journal de diagnostic");
+        var logEntries = LinuxAccessibility.Name(new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 100, FontFamily = "monospace" }, "Entrées du journal de diagnostic");
         void RefreshLog() => logEntries.Text = LinuxDiagnosticViewer.Format(LinuxDiagnosticLog.ReadRecent(), logSearch.Text);
         logSearch.TextChanged += (_, _) => RefreshLog();
         var refreshLog = new Button { Content = "Actualiser le journal" };
@@ -795,12 +833,12 @@ internal sealed class MainWindow : Window
     {
         var saved = _focusSettings.Load();
         var enabled = new CheckBox { Content = "Activer les rappels doux pendant une séance", IsChecked = saved.Enabled };
-        var keywords = new TextBox
+        var keywords = LinuxAccessibility.Name(new TextBox
         {
             Text = string.Join(", ", saved.Keywords),
             PlaceholderText = "Ex. Discord, YouTube",
             AcceptsReturn = false
-        };
+        }, "Mots-clés des rappels doux");
         var save = new Button { Content = "Enregistrer le rappel" };
         save.Click += (_, _) =>
         {
@@ -811,7 +849,7 @@ internal sealed class MainWindow : Window
                     ? "Rappel doux activé pour les fenêtres indiquées pendant une séance. Tu peux toujours continuer à les utiliser."
                     : "Rappel doux désactivé.");
             }
-            catch (Exception ex) { SetStatus("Réglage du rappel impossible : " + ex.Message); }
+            catch (Exception ex) { LinuxDiagnosticLog.RecordFault("settings", ex); SetStatus("Réglage du rappel impossible : " + ex.Message); }
         };
         var content = new StackPanel { Spacing = 8, Children =
         {

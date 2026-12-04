@@ -29,16 +29,19 @@ public sealed class LinuxDiagnosticsTests
     {
         using var temp = new TempDirectory();
         var path = Path.Combine(temp.Path, "errors.jsonl");
-        LinuxDiagnosticLog.RecordFaultAt(path, "unhandled", new InvalidOperationException("Bearer access-private /home/student/private.txt"));
+        LinuxDiagnosticLog.RecordFaultAt(path, "account", new InvalidOperationException("Bearer access-private /home/student/private.txt"));
+        LinuxDiagnosticLog.RecordFaultAt(path, "Bearer secret", new UnauthorizedAccessException("private file path"));
 
         var stored = File.ReadAllText(path);
         var recent = LinuxDiagnosticLog.ReadRecentFrom(path);
 
         Assert.DoesNotContain("access-private", stored, StringComparison.Ordinal);
         Assert.DoesNotContain("private.txt", stored, StringComparison.Ordinal);
-        Assert.Single(recent);
-        Assert.Equal("unhandled", recent[0].Area);
+        Assert.Equal(2, recent.Count);
+        Assert.Equal("account", recent[0].Area);
         Assert.Equal(nameof(InvalidOperationException), recent[0].ExceptionType);
+        Assert.Equal("application", recent[1].Area);
+        Assert.Equal(nameof(UnauthorizedAccessException), recent[1].ExceptionType);
     }
 
     private sealed class TempDirectory : IDisposable

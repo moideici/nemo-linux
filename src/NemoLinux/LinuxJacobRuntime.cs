@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using NemoPc.Core.Ai;
 using NemoPc.Core.Assistants;
 using NemoPc.Core.Homework;
@@ -20,6 +21,7 @@ internal sealed class LinuxJacobRuntime : IDisposable
     private readonly HomeworkService _homework;
     private JacobPrefs _prefs;
     private readonly NativeJacobAssistant _assistant;
+    private readonly LinuxJacobFileEditApprover _editApprover;
     private readonly IReadOnlyDictionary<string, IJacobAssistant> _siteAssistants;
     private readonly LinuxPhibyEnvironment _environment = new();
     private readonly SiteExchange _siteExchange = new();
@@ -32,7 +34,7 @@ internal sealed class LinuxJacobRuntime : IDisposable
     public event Action<string>? StatusChanged;
     public event Action<string>? ReviewFocusRequested;
 
-    public LinuxJacobRuntime(AppConfig config)
+    public LinuxJacobRuntime(AppConfig config, Func<Window?> owner)
     {
         _config = config;
         var savedPreferences = _preferences.Load();
@@ -49,12 +51,17 @@ internal sealed class LinuxJacobRuntime : IDisposable
         var directory = Path.Combine(root, "nemo-linux");
         Directory.CreateDirectory(directory);
         if (OperatingSystem.IsLinux()) File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var backups = Path.Combine(directory, "jacob-backups");
+        Directory.CreateDirectory(backups);
+        if (OperatingSystem.IsLinux()) File.SetUnixFileMode(backups, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        _editApprover = new LinuxJacobFileEditApprover(owner);
         _store = new HomeworkStore(Path.Combine(directory, "jacob-devoirs.json"));
         _mcp = new McpClient(_http, ChatGptConnector.McpUrl(config), PhibyPrompt.IsReadOnlyNemoTool);
         // Cet outil d’écriture est appelé uniquement par le bouton « Bloqué » du moteur, jamais exposé au modèle.
         _notionMcp = new McpClient(_http, ChatGptConnector.McpUrl(config), name => name == "devoirs_pistes_revision");
         _homework = new HomeworkService(new McpHomeworkSource(_mcp), _store);
-        _assistant = new NativeJacobAssistant(BuildAttempts, () => _prefs.Rights, _environment, () => _courseFolder, () => _mcp);
+        _assistant = new NativeJacobAssistant(BuildAttempts, () => _prefs.Rights, _environment, () => _courseFolder, () => _mcp,
+            approver: _editApprover, backupFolder: () => backups);
         _siteWindow = new LinuxJacobSiteWindow(SelectedSite);
         _siteWindow.OnNeedsStudent += OnSiteNeedsStudent;
         _siteWindow.OnNavigationBlocked += host => StatusChanged?.Invoke("Nemo a bloqué une navigation vers " + host + ", hors des domaines du fournisseur autorisés.");
@@ -63,7 +70,7 @@ internal sealed class LinuxJacobRuntime : IDisposable
         Engine = new JacobEngine(_homework, _store, SelectedAssistant, () => _prefs, update => _prefs = update(_prefs).Normalized(), new LinuxJacobHost(this),
             () => DateTimeOffset.Now, AddNotionAsync);
         _bridgeExecutor = new PcBridgeExecutor(() => _prefs.Rights, () => false,
-            permissions => LinuxPhibyToolSource.Create(_environment, permissions, () => _courseFolder), _siteExchange,
+            permissions => LinuxPhibyToolSource.Create(_environment, permissions, () => _courseFolder, _editApprover, () => backups), _siteExchange,
             rights => new { jacob = Engine.BridgeState(rights), demandes = _siteExchange.Describe() }, LinuxBridgeImage.Shrink,
             (who, what) => Engine.BridgeActivity(who, what));
         UpdateBridge();
@@ -73,8 +80,10 @@ internal sealed class LinuxJacobRuntime : IDisposable
     public bool ScreenReviewAllowed => _environment.ScreenAllowed;
     public bool ClipboardAllowed => _environment.ClipboardAllowed;
     public bool FolderAllowed => _prefs.Rights.Folder;
+    public bool EditAllowed => _prefs.Rights.Edit;
     public string? CourseFolder => Directory.Exists(_courseFolder) ? _courseFolder : null;
     public bool AutoReview => _prefs.AutoReview;
+    public int FocusMinutes => _prefs.FocusMinutes;
     public string AssistantChoice => _prefs.Assistant switch { JacobSites.Claude => JacobSites.Claude, JacobSites.ChatGpt => JacobSites.ChatGpt, _ => "native" };
 
     public void SetAssistant(string choice)
@@ -92,7 +101,7 @@ internal sealed class LinuxJacobRuntime : IDisposable
     public async Task OpenSiteAsync(CancellationToken ct = default)
     {
         try { await _siteWindow.OpenForStudentAsync(ct); }
-        catch (Exception ex) { StatusChanged?.Invoke("Impossible d’ouvrir le site de Jacob : " + ex.Message); }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("browser", ex); StatusChanged?.Invoke("Impossible d’ouvrir le site de Jacob : " + ex.Message); }
     }
 
     public async Task ForgetSiteAccountAsync(CancellationToken ct = default)
@@ -103,7 +112,7 @@ internal sealed class LinuxJacobRuntime : IDisposable
             await _siteWindow.ForgetAccountAsync(ct);
             StatusChanged?.Invoke("Les sessions Claude/ChatGPT enregistrées par Nemo ont été supprimées.");
         }
-        catch (Exception ex) { StatusChanged?.Invoke("Impossible d’effacer les sessions du site : " + ex.Message); }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("browser", ex); StatusChanged?.Invoke("Impossible d’effacer les sessions du site : " + ex.Message); }
     }
 
     public void SetAutoReview(bool enabled)
@@ -138,12 +147,18 @@ internal sealed class LinuxJacobRuntime : IDisposable
     public void SetCourseFolder(string? path)
     {
         _courseFolder = path is not null && Directory.Exists(path) ? Path.GetFullPath(path) : "";
-        if (_courseFolder.Length == 0) _prefs = _prefs with { Rights = _prefs.Rights with { Folder = false } };
+        if (_courseFolder.Length == 0) _prefs = _prefs with { Rights = _prefs.Rights with { Folder = false, Edit = false } };
     }
 
     public void SetFolderAllowed(bool allowed)
     {
         _prefs = _prefs with { Rights = _prefs.Rights with { Folder = allowed && CourseFolder is not null } };
+        if (!_prefs.Rights.Folder) _prefs = _prefs with { Rights = _prefs.Rights with { Edit = false } };
+    }
+
+    public void SetEditAllowed(bool allowed)
+    {
+        _prefs = _prefs with { Rights = _prefs.Rights with { Edit = allowed && FolderAllowed && CourseFolder is not null } };
     }
 
     public async Task StartReviewAsync(string id)
@@ -164,6 +179,7 @@ internal sealed class LinuxJacobRuntime : IDisposable
         }
         catch (Exception ex)
         {
+            LinuxDiagnosticLog.RecordFault("sync", ex);
             StatusChanged?.Invoke("Lecture des devoirs impossible : " + ex.Message);
         }
     }
@@ -180,6 +196,7 @@ internal sealed class LinuxJacobRuntime : IDisposable
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            LinuxDiagnosticLog.RecordFault("sync", ex);
             return "impossible de joindre Nemo : " + ex.Message;
         }
     }

@@ -38,6 +38,7 @@ internal sealed class LinuxEcoleDirectePanel : StackPanel, IDisposable
         try { view = _service.View(); }
         catch (Exception ex)
         {
+            LinuxDiagnosticLog.RecordFault("school", ex);
             Children.Add(new TextBlock { Text = "Trousseau indisponible : déverrouille le trousseau Secret Service puis relance Nemo. " + ex.Message, TextWrapping = TextWrapping.Wrap });
             return;
         }
@@ -79,7 +80,7 @@ internal sealed class LinuxEcoleDirectePanel : StackPanel, IDisposable
             read.Click += async (_, _) =>
             {
                 try { _feedback = await _service.ReadNowAsync(CancellationToken.None); }
-                catch (Exception ex) { _feedback = "Lecture impossible : " + ex.Message; }
+                catch (Exception ex) { LinuxDiagnosticLog.RecordFault("school", ex); _feedback = "Lecture impossible : " + ex.Message; }
                 Render();
             };
             actions.Children.Add(read);
@@ -93,10 +94,10 @@ internal sealed class LinuxEcoleDirectePanel : StackPanel, IDisposable
     private void RenderLogin(string? knownIdentifier)
     {
         Children.Add(new TextBlock { Text = "Identifiant ÉcoleDirecte" });
-        var identifier = new TextBox { Text = knownIdentifier ?? "", PlaceholderText = "Identifiant", MinWidth = 280 };
+        var identifier = LinuxAccessibility.Name(new TextBox { Text = knownIdentifier ?? "", PlaceholderText = "Identifiant", MinWidth = 280 }, "Identifiant ÉcoleDirecte");
         Children.Add(identifier);
         Children.Add(new TextBlock { Text = "Mot de passe ÉcoleDirecte" });
-        var password = new TextBox { PasswordChar = '●', PlaceholderText = "Mot de passe", MinWidth = 280 };
+        var password = LinuxAccessibility.Name(new TextBox { PasswordChar = '●', PlaceholderText = "Mot de passe", MinWidth = 280 }, "Mot de passe ÉcoleDirecte");
         Children.Add(password);
         var connect = new Button { Content = "Se connecter et synchroniser" };
         connect.Click += async (_, _) =>
@@ -108,7 +109,7 @@ internal sealed class LinuxEcoleDirectePanel : StackPanel, IDisposable
                 _ensureSecureStorage();
                 _feedback = await _service.ConnectAsync(identifier.Text ?? "", secret, CancellationToken.None);
             }
-            catch (Exception ex) { _feedback = "Connexion impossible : " + ex.Message; }
+            catch (Exception ex) { LinuxDiagnosticLog.RecordFault("school", ex); _feedback = "Connexion impossible : " + ex.Message; }
             Render();
         };
         Children.Add(connect);
@@ -137,7 +138,7 @@ internal sealed class LinuxEcoleDirectePanel : StackPanel, IDisposable
         {
             answer.IsEnabled = false;
             try { _feedback = await _service.AnswerAsync(selected, CancellationToken.None); }
-            catch (Exception ex) { _feedback = "Réponse impossible : " + ex.Message; }
+            catch (Exception ex) { LinuxDiagnosticLog.RecordFault("school", ex); _feedback = "Réponse impossible : " + ex.Message; }
             Render();
         };
         Children.Add(answer);
@@ -169,7 +170,7 @@ internal sealed class LinuxEcoleDirectePanel : StackPanel, IDisposable
         dialog.Content = content;
         if (await dialog.ShowDialog<bool>(owner) != true) return;
         try { _feedback = await _service.ForgetAsync(CancellationToken.None); }
-        catch (Exception ex) { _feedback = "Suppression impossible : " + ex.Message; }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("school", ex); _feedback = "Suppression impossible : " + ex.Message; }
         Render();
     }
 

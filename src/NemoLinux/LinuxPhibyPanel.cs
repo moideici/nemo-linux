@@ -19,11 +19,14 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
 {
     private readonly LinuxPhibySettingsStore _store = new();
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
-    private readonly ComboBox _provider = new() { ItemsSource = new[] { "Gemini (clé d'API)", "Claude (clé d'API)", "OpenAI (abonnement ChatGPT)" }, SelectedIndex = 0 };
-    private readonly TextBox _model = new() { Text = "gemini-2.5-flash", PlaceholderText = "Identifiant du modèle" };
-    private readonly TextBox _apiKey = new() { PasswordChar = '●', PlaceholderText = "Clé d'API (laisse vide pour la conserver)" };
-    private readonly TextBox _question = new() { AcceptsReturn = true, MinHeight = 70, TextWrapping = TextWrapping.Wrap, PlaceholderText = "Pose ta question à Phiby…" };
+    private readonly ComboBox _provider = LinuxAccessibility.Name(new ComboBox { ItemsSource = new[] { "Gemini (clé d'API)", "Claude (clé d'API)", "OpenAI (abonnement ChatGPT)" }, SelectedIndex = 0 }, "Fournisseur IA de Phiby");
+    private readonly TextBox _model = LinuxAccessibility.Name(new TextBox { Text = "gemini-2.5-flash", PlaceholderText = "Identifiant du modèle" }, "Identifiant du modèle IA");
+    private readonly TextBox _apiKey = LinuxAccessibility.Name(new TextBox { PasswordChar = '●', PlaceholderText = "Clé d'API (laisse vide pour la conserver)" }, "Clé d’API du fournisseur");
+    private readonly TextBox _question = LinuxAccessibility.Name(new TextBox { AcceptsReturn = true, MinHeight = 70, TextWrapping = TextWrapping.Wrap, PlaceholderText = "Pose ta question à Phiby…" }, "Question pour Phiby");
     private readonly TextBox _transcript = new() { IsReadOnly = true, AcceptsReturn = true, MinHeight = 160, TextWrapping = TextWrapping.Wrap };
+    private readonly WrapPanel _quickActions = new() { IsVisible = false };
+    private readonly StackPanel _slashMenu = new() { Spacing = 2, IsVisible = false };
+    private readonly ComboBox _subject = LinuxAccessibility.Name(new ComboBox { ItemsSource = new[] { "Auto" }.Concat(PhibyPrompt.Subjects).ToArray(), SelectedIndex = 0 }, "Matière du professeur Phiby");
     private readonly TextBlock _fileLabel = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _folderLabel = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
@@ -34,7 +37,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private readonly CheckBox _allowNemo = new() { Content = "Autoriser la lecture de mes cours et devoirs Nemo" };
     private readonly CheckBox _allowWeb = new() { Content = "Autoriser Internet dans la visionneuse Phiby" };
     private readonly CheckBox _allowWebControl = new() { Content = "Autoriser Phiby à cliquer et saisir dans les pages" };
-    private readonly TextBox _webAddress = new() { PlaceholderText = "https://… ou rechercher" };
+    private readonly TextBox _webAddress = LinuxAccessibility.Name(new TextBox { PlaceholderText = "https://… ou rechercher" }, "Adresse ou recherche web");
     private readonly LinuxPhibyBrowser _browser = new();
     private readonly StackPanel _browserPanel = new() { Spacing = 6, IsVisible = false };
     private readonly Button _chooseFile = new() { Content = "Choisir un fichier à partager" };
@@ -55,10 +58,138 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
     private string? _courseFolder;
     private bool _busy;
     private bool _browserAttached;
+    private int _slashSelection;
     private CancellationTokenSource? _authCancellation;
     private CancellationTokenSource? _chatCancellation;
     private McpClient? _nemoMcp;
     private PhibyWebTools _webTools = null!;
+
+    private const string ForcePrompt = "Je force : donne-moi directement la réponse à ma dernière question, complète, puis la méthode en deux lignes.";
+    internal sealed record QuickAction(string Label, string Command, string Prompt)
+    {
+        public string DisplayText => "/" + Command;
+    }
+
+    internal sealed record PhibyCommand(string DisplayText, string Prompt, bool RequiresContext, string? Action = null);
+    internal sealed record SlashCommandSuggestion(string Name, string Hint);
+
+    private const string CorrectionPrompt = "Corrige mon travail (le fichier que j'ai ouvert, ou ce que tu vois à l'écran) : dis-moi ce qui est juste, ce qui est faux et pourquoi, sans tout réécrire.";
+
+    internal static IReadOnlyList<QuickAction> QuickActions { get; } =
+    [
+        new("Un indice, pas la réponse", "indice", "Donne-moi un indice pour avancer, sans me donner la réponse."),
+        new("Étape par étape", "etapes", "Aide-moi étape par étape : pose-moi la première question utile."),
+        new("Donne-moi la solution", "reponse", ForcePrompt)
+    ];
+
+    private static readonly IReadOnlyList<SlashCommandSuggestion> SlashCommands =
+    [
+        new("indice", "un coup de pouce, sans la réponse"),
+        new("etapes", "on avance pas à pas"),
+        new("corrige", "vérifie mon fichier ou mon écran"),
+        new("reponse", "je force : la réponse directe"),
+        new("prof", "changer de matière"),
+        new("nouveau", "nouvelle conversation")
+    ];
+
+    internal static IReadOnlyList<SlashCommandSuggestion> SlashMatches(string input)
+    {
+        if (input.Length == 0 || input[0] != '/') return [];
+        var separator = input.IndexOfAny([' ', '\t', '\r', '\n']);
+        var prefix = input.Substring(1, (separator < 0 ? input.Length : separator) - 1);
+        return SlashCommands.Where(command => command.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    internal static QuickAction? FindQuickAction(string command) => QuickActions.FirstOrDefault(action => string.Equals(action.Command, command, StringComparison.OrdinalIgnoreCase));
+
+    internal static PhibyCommand? ParseSlashCommand(string input)
+    {
+        var value = input.Trim();
+        if (value.Length == 0 || value[0] != '/') return null;
+        var separator = value.IndexOfAny([' ', '\t', '\r', '\n']);
+        var commandEnd = separator < 0 ? value.Length : separator;
+        var commandName = value.Substring(1, commandEnd - 1);
+        var arguments = separator < 0 ? "" : value[(separator + 1)..].Trim();
+        var suffix = arguments.Length == 0 ? "" : " " + arguments;
+        if (string.Equals(commandName, "nouveau", StringComparison.OrdinalIgnoreCase))
+            return new PhibyCommand("", "", RequiresContext: false, Action: "new");
+        if (string.Equals(commandName, "prof", StringComparison.OrdinalIgnoreCase))
+            return new PhibyCommand("", "", RequiresContext: false, Action: "prof");
+        if (string.Equals(commandName, "corrige", StringComparison.OrdinalIgnoreCase))
+            return new PhibyCommand("/corrige" + suffix, CorrectionPrompt + suffix, RequiresContext: true);
+
+        var quickAction = FindQuickAction(commandName);
+        if (quickAction is null) return null;
+        var prompt = commandName.Equals("reponse", StringComparison.OrdinalIgnoreCase) ? quickAction.Prompt : quickAction.Prompt + suffix;
+        return new PhibyCommand(quickAction.DisplayText + suffix, prompt, RequiresContext: false);
+    }
+
+    internal static bool HasCorrectionContext(bool documentAvailable, bool screenAllowed) => documentAvailable || screenAllowed;
+
+    internal static string SubjectDirective(string? subject) => string.IsNullOrWhiteSpace(subject)
+        ? ""
+        : "\nMATIÈRE CHOISIE PAR L'ÉLÈVE : " + subject.Trim() + " — c'est le prof de cette matière qui répond.";
+
+    private string? SelectedSubject() => _subject.SelectedItem is string subject && subject != "Auto" ? subject : null;
+
+    private void UpdateSlashSuggestions()
+    {
+        var matches = SlashMatches(_question.Text ?? "");
+        _slashSelection = Math.Min(_slashSelection, Math.Max(0, matches.Count - 1));
+        _slashMenu.Children.Clear();
+        for (var i = 0; i < matches.Count; i++)
+        {
+            var suggestion = matches[i];
+            var selected = i == _slashSelection;
+            var button = new Button
+            {
+                Content = $"{(selected ? "> " : "  ")}/{suggestion.Name} — {suggestion.Hint}",
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
+            };
+            button.Click += async (_, _) => await ChooseSlashCommandAsync(suggestion.Name);
+            _slashMenu.Children.Add(button);
+        }
+        _slashMenu.IsVisible = matches.Count > 0 && !_busy;
+    }
+
+    private async Task OnQuestionKeyDownAsync(Avalonia.Input.KeyEventArgs e)
+    {
+        if (_slashMenu.IsVisible)
+        {
+            var count = _slashMenu.Children.Count;
+            if (e.Key is Avalonia.Input.Key.Down or Avalonia.Input.Key.Up)
+            {
+                e.Handled = true;
+                _slashSelection = (_slashSelection + (e.Key == Avalonia.Input.Key.Down ? 1 : count - 1)) % count;
+                UpdateSlashSuggestions();
+                return;
+            }
+            if (e.Key == Avalonia.Input.Key.Tab || e.Key == Avalonia.Input.Key.Enter && !e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift))
+            {
+                e.Handled = true;
+                var match = SlashMatches(_question.Text ?? "");
+                if (_slashSelection < match.Count) await ChooseSlashCommandAsync(match[_slashSelection].Name);
+                return;
+            }
+        }
+
+        if (e.Key == Avalonia.Input.Key.Enter && !e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift))
+        {
+            e.Handled = true;
+            await SendAsync(interpretSlashCommand: true);
+        }
+    }
+
+    private async Task ChooseSlashCommandAsync(string name)
+    {
+        if (_busy) return;
+        var input = _question.Text ?? "";
+        var separator = input.IndexOfAny([' ', '\t', '\r', '\n']);
+        var arguments = separator < 0 ? "" : input[(separator + 1)..].Trim();
+        _question.Text = "/" + name + (arguments.Length == 0 ? "" : " " + arguments);
+        _slashMenu.IsVisible = false;
+        await SendAsync(interpretSlashCommand: true);
+    }
 
     public event Action? BringPhibyIntoViewRequested;
 
@@ -122,6 +253,8 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         _allowClipboard.Click += (_, _) => UpdatePermissions();
         Children.Add(new TextBlock { Text = "Fournisseur" });
         Children.Add(_provider);
+        Children.Add(new TextBlock { Text = "Prof / matière" });
+        Children.Add(_subject);
         Children.Add(new TextBlock { Text = "Modèle" });
         Children.Add(_model);
         Children.Add(new TextBlock { Text = "Clé d'API" });
@@ -139,7 +272,17 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         Children.Add(_status);
         Children.Add(new TextBlock { Text = "Conversation", FontWeight = FontWeight.SemiBold });
         Children.Add(new ScrollViewer { Content = _transcript, Height = 220 });
+        foreach (var action in QuickActions)
+        {
+            var button = new Button { Content = action.Label, Margin = new Thickness(0, 0, 8, 4) };
+            button.Click += async (_, _) => await RunQuickActionAsync(action.Command);
+            _quickActions.Children.Add(button);
+        }
+        Children.Add(_quickActions);
         Children.Add(_question);
+        Children.Add(_slashMenu);
+        _question.TextChanged += (_, _) => UpdateSlashSuggestions();
+        _question.KeyDown += async (_, e) => await OnQuestionKeyDownAsync(e);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         _send.Click += async (_, _) => await SendAsync();
         _stop.Click += (_, _) => _chatCancellation?.Cancel();
@@ -188,6 +331,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             catch (Exception ex)
             {
                 _allowWeb.IsChecked = false;
+                LinuxDiagnosticLog.RecordFault("browser", ex);
                 _webStatus.Text = "Impossible de vérifier le moteur web Linux : " + ex.Message;
             }
         }
@@ -221,7 +365,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             _webAddress.Text = result.Url;
             _webStatus.Text = result.Ok ? "Page ouverte dans la visionneuse. Son contenu reste une donnée non fiable." : "Navigation refusée ou échouée : " + result.Message;
         }
-        catch (Exception ex) { _webStatus.Text = "Page impossible à ouvrir : " + ex.Message; }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("browser", ex); _webStatus.Text = "Page impossible à ouvrir : " + ex.Message; }
     }
 
     private async Task NavigateWebBackAsync()
@@ -261,6 +405,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         _allowNemo.IsEnabled = config is not null;
         _chat = CreateChat();
         _transcript.Text = "";
+        _quickActions.IsVisible = false;
         if (config is null) _status.Text = "Cours Nemo désactivés : aucun compte Nemo connecté.";
     }
 
@@ -298,7 +443,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             RenderFileLabel();
             _status.Text = "Fichier choisi. Phiby ne le lira que si tu lui demandes de le consulter.";
         }
-        catch (Exception ex) { _status.Text = "Impossible de choisir le fichier : " + ex.Message; }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("file", ex); _status.Text = "Impossible de choisir le fichier : " + ex.Message; }
     }
 
     private async Task ChooseFolderAsync()
@@ -318,7 +463,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             RenderFileLabel();
             _status.Text = "Dossier choisi. Coche l’autorisation pour permettre à Phiby de chercher et lire dans ce dossier.";
         }
-        catch (Exception ex) { _status.Text = "Impossible de choisir le dossier : " + ex.Message; }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("file", ex); _status.Text = "Impossible de choisir le dossier : " + ex.Message; }
     }
 
     private void RenderFileLabel()
@@ -349,7 +494,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             UpdateProviderControls();
             UpdateActions();
         }
-        catch (Exception ex) { _status.Text = "Impossible de lire la clé dans le trousseau Linux : " + ex.Message; }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("assistant", ex); _status.Text = "Impossible de lire la clé dans le trousseau Linux : " + ex.Message; }
     }
 
     private void UpdateDefaultModel()
@@ -389,10 +534,11 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             _account = _store.Load();
             _chat = CreateChat();
             _transcript.Text = "";
+            _quickActions.IsVisible = false;
             _status.Text = $"{ProviderName(_account!.Settings.Provider)} est prêt. Clé conservée dans Secret Service.";
             UpdateActions();
         }
-        catch (Exception ex) { _status.Text = "Impossible d'enregistrer Phiby : " + ex.Message; }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("assistant", ex); _status.Text = "Impossible d'enregistrer Phiby : " + ex.Message; }
     }
 
     private async Task ConnectOpenAiAsync()
@@ -413,11 +559,12 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             _apiKey.Text = "";
             _chat = CreateChat();
             _transcript.Text = "";
+            _quickActions.IsVisible = false;
             _status.Text = "Abonnement OpenAI connecté. Jetons renouvelés et conservés dans le trousseau Linux.";
             UpdateActions();
         }
         catch (OperationCanceledException) { _status.Text = "Connexion OpenAI annulée."; }
-        catch (Exception ex) { _status.Text = "Connexion OpenAI impossible : " + ex.Message; }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("assistant", ex); _status.Text = "Connexion OpenAI impossible : " + ex.Message; }
         finally
         {
             _authCancellation.Dispose();
@@ -442,7 +589,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             else
                 _status.Text = "Ce fournisseur ne propose pas de vérification de connexion.";
         }
-        catch (Exception ex) { _status.Text = "Vérification du fournisseur impossible : " + ex.Message; }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("assistant", ex); _status.Text = "Vérification du fournisseur impossible : " + ex.Message; }
         finally
         {
             _busy = false;
@@ -466,30 +613,60 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             UpdateWebPermissions();
             _chat = CreateChat();
             _transcript.Text = "";
+            _quickActions.IsVisible = false;
             _apiKey.Text = "";
             UpdateActions();
             _status.Text = "Clé Phiby oubliée et supprimée du trousseau Linux.";
         }
-        catch (Exception ex) { _status.Text = "Impossible d'oublier la clé Phiby : " + ex.Message; }
+        catch (Exception ex) { LinuxDiagnosticLog.RecordFault("assistant", ex); _status.Text = "Impossible d'oublier la clé Phiby : " + ex.Message; }
     }
 
     private void UpdateActions()
     {
         _send.IsEnabled = _account is not null && !_busy;
+        _question.IsEnabled = !_busy;
         _stop.IsVisible = _busy;
         _stop.IsEnabled = _busy && _chatCancellation is { IsCancellationRequested: false };
         _reset.IsEnabled = _account is not null && !_busy;
         _save.IsEnabled = !_busy;
         _forgetKey.IsVisible = _account is not null;
         _forgetKey.IsEnabled = _account is not null && !_busy;
+        _quickActions.IsEnabled = !_busy;
+        UpdateSlashSuggestions();
         RenderFileLabel();
         UpdateProviderControls();
     }
 
-    private async Task SendAsync()
+    private async Task SendAsync(string? prompt = null, string? shownText = null, bool interpretSlashCommand = false)
     {
-        var text = (_question.Text ?? "").Trim();
-        if (_account is null || _busy || text.Length == 0) return;
+        var text = (prompt ?? _question.Text ?? "").Trim();
+        if (_busy || text.Length == 0) return;
+        var command = prompt is null && interpretSlashCommand ? ParseSlashCommand(text) : null;
+        if (command?.Action == "new")
+        {
+            _question.Text = "";
+            ResetConversation();
+            return;
+        }
+        if (command?.Action == "prof")
+        {
+            _question.Text = "";
+            _subject.IsDropDownOpen = true;
+            return;
+        }
+        if (_account is null) return;
+        var displayText = shownText ?? text;
+        if (command is not null)
+        {
+            if (command.RequiresContext && !HasCorrectionContext(_environment.Document is not null, _allowScreen.IsChecked == true))
+            {
+                _slashMenu.IsVisible = false;
+                _status.Text = "Pour utiliser /corrige, choisis un document à partager ou autorise l’écran, puis renvoie la commande.";
+                return;
+            }
+            text = command.Prompt;
+            displayText = command.DisplayText;
+        }
         if (text.Length > 20_000)
         {
             _status.Text = "Ta question est trop longue (maximum 20 000 caractères).";
@@ -500,9 +677,11 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         _chatCancellation = cts;
         UpdateActions();
+        _quickActions.IsVisible = false;
         _question.Text = "";
-        _transcript.Text += $"Toi : {text}\nPhiby : ";
+        _transcript.Text += $"Toi : {displayText}\nPhiby : ";
         var answer = new StringBuilder();
+        var completed = false;
         _status.Text = "Phiby réfléchit…";
         try
         {
@@ -530,7 +709,8 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
                 (_allowWebControl.IsChecked == true
                     ? "L'élève autorise le clic, la saisie et le défilement dans la visionneuse; respecte les protections des outils et ne soumets rien d'irréversible. "
                     : "Tu ne peux pas cliquer ni saisir dans les pages. ") +
-                "Tu ne peux pas contrôler le reste du PC ni modifier des fichiers.";
+                "Tu ne peux pas contrôler le reste du PC ni modifier des fichiers." +
+                SubjectDirective(SelectedSubject());
             var choice = new ModelEffort(_account.Settings.Model, "auto");
             if (_allowNemo.IsChecked == true && _nemoMcp is not null)
                 await _nemoMcp.ConnectAsync(cts.Token);
@@ -551,6 +731,7 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
                 }
             }, cts.Token);
             _status.Text = "Réponse terminée.";
+            completed = true;
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -559,12 +740,14 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         }
         catch (Exception ex)
         {
+            LinuxDiagnosticLog.RecordFault("assistant", ex);
             _status.Text = "Phiby n'a pas pu répondre : " + ex.Message;
             _transcript.Text += "\n";
         }
         finally
         {
             if (answer.Length > 0) _transcript.Text += "\n\n";
+            _quickActions.IsVisible = completed && answer.Length > 0;
             if (ReferenceEquals(_chatCancellation, cts)) _chatCancellation = null;
             cts.Dispose();
             _busy = false;
@@ -572,11 +755,19 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
         }
     }
 
+    private async Task RunQuickActionAsync(string command)
+    {
+        var action = FindQuickAction(command);
+        if (action is not null) await SendAsync(action.Prompt, action.DisplayText);
+    }
+
     private void ResetConversation()
     {
         _chat.Reset();
         _webTools.ResetConversation();
         _transcript.Text = "";
+        _quickActions.IsVisible = false;
+        _slashMenu.IsVisible = false;
         _status.Text = "Nouvelle conversation.";
     }
 

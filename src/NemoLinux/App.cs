@@ -8,6 +8,8 @@ namespace NemoLinux;
 
 internal sealed class App : Application
 {
+    private LinuxTrayHost? _trayHost;
+
     public App()
     {
         RequestedThemeVariant = ThemeVariantFor(new LinuxAppearanceStore().Load());
@@ -36,7 +38,29 @@ internal sealed class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow();
+        {
+            var window = new MainWindow();
+            desktop.MainWindow = window;
+            if (OperatingSystem.IsLinux())
+            {
+                try
+                {
+                    _trayHost = new LinuxTrayHost(this, window, desktop);
+                    window.TrayAvailable = true;
+                }
+                catch (Exception ex)
+                {
+                    // Without a StatusNotifier host the tray may be unavailable; the window must stay closable.
+                    LinuxDiagnosticLog.RecordFault("desktop", ex);
+                    window.TrayAvailable = false;
+                }
+                desktop.Exit += (_, _) =>
+                {
+                    _trayHost?.Dispose();
+                    _trayHost = null;
+                };
+            }
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }

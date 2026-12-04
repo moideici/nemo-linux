@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Check Omarchy/Arch packaging files
+        run: ./scripts/check-packaging.sh
       - name: Run AI-readable Linux verification
         run: ./scripts/test-linux.py --report artifacts/nemo-linux-test-report.json --publish-output artifacts/nemo-linux
       - name: Upload the self-contained Linux build

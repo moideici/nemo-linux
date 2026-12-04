@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using NemoPc.Core.Api;
 using NemoPc.Core.Models;
 using NemoPc.Core.Scheduling;
+using NemoPc.Core.Startup;
 using NemoPc.Core.Storage;
 
 namespace NemoLinux;
@@ -21,6 +22,7 @@ internal sealed class MainWindow : Window
     private readonly LinuxScheduledServiceManager _scheduledService = new();
     private readonly LinuxNotificationService _notifications = new();
     private readonly LinuxFocusSettingsStore _focusSettings = new();
+    private readonly LinuxReleaseNotesStore _releaseNotes = new();
     private readonly LinuxSoftBlockMonitor _softBlock = new(new LinuxNotificationService());
     private readonly StackPanel _homeContent = new() { Spacing = 12 };
     private readonly StackPanel _settingsContent = new() { Spacing = 12 };
@@ -174,6 +176,7 @@ internal sealed class MainWindow : Window
         _homeContent.Children.Add(_status);
         AddDiagnosticsPanel();
         AddSoftBlockPanel();
+        AddReleaseNotesPanel();
         Content = _tabs;
         _phibyPanel.BringPhibyIntoViewRequested += () => Dispatcher.UIThread.Post(() => _tabs.SelectedIndex = 2);
 
@@ -202,6 +205,8 @@ internal sealed class MainWindow : Window
                 catch (Exception ex) { LinuxDiagnosticLog.RecordFault("systemd", ex); SetStatus("Le minuteur systemd utilisateur n'est pas disponible : " + ex.Message); }
             }
             if (_config is not null) await RefreshAsync();
+            try { await ShowReleaseNotesIfNeededAsync(); }
+            catch (Exception ex) { LinuxDiagnosticLog.RecordFault("desktop", ex); }
         };
         Closed += (_, _) =>
         {
@@ -827,6 +832,90 @@ internal sealed class MainWindow : Window
             report
         }};
         _settingsContent.Children.Add(new Expander { Header = "Diagnostic Linux", Content = content, IsExpanded = false });
+    }
+
+    private void AddReleaseNotesPanel()
+    {
+        var version = new TextBlock
+        {
+            Text = $"Version installée : {LinuxReleaseNotesStore.AppVersion}",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        };
+        var show = new Button { Content = "Voir les nouveautés" };
+        show.Click += async (_, _) => await ShowReleaseNotesAsync(LinuxReleaseNotesStore.LoadEmbedded());
+        var update = new TextBlock
+        {
+            Text = "Sur Omarchy/Arch, mets à jour avec « yay -Syu nemo-linux-git » (ou paru). " +
+                   "Une installation par script se met à jour en relançant scripts/install-linux.sh avec un nouveau build.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        };
+        var content = new StackPanel { Spacing = 8, Children = { version, show, update } };
+        _settingsContent.Children.Add(new Expander { Header = "Nouveautés et mise à jour", Content = content, IsExpanded = false });
+    }
+
+    private async Task ShowReleaseNotesIfNeededAsync()
+    {
+        var notes = LinuxReleaseNotesStore.LoadEmbedded();
+        var firstInstall = _config is null && !File.Exists(_releaseNotes.FilePath);
+        var decision = ReleaseNotes.Decide(notes, _releaseNotes.LoadLastSeenId(), firstInstall);
+        if (decision.MarkSeen is { Length: > 0 } markSeen) _releaseNotes.SaveLastSeenId(markSeen);
+        if (decision.Show.Count > 0) await ShowReleaseNotesAsync(decision.Show);
+    }
+
+    private async Task ShowReleaseNotesAsync(IReadOnlyList<ReleaseNote> notes)
+    {
+        if (notes.Count == 0)
+        {
+            SetStatus("Aucune note de version n’est disponible dans cette installation.");
+            return;
+        }
+
+        var dialog = new Window
+        {
+            Title = "Nemo Linux · quoi de neuf",
+            Width = 680,
+            Height = 560,
+            MinWidth = 480,
+            MinHeight = 360,
+            CanResize = true,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        var list = new StackPanel { Spacing = 16, Margin = new Thickness(20) };
+        foreach (var note in notes.Take(ReleaseNotes.MaxShown))
+        {
+            list.Children.Add(new TextBlock
+            {
+                Text = note.Title,
+                FontSize = 19,
+                FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap
+            });
+            if (!string.IsNullOrWhiteSpace(note.Date))
+                list.Children.Add(new TextBlock { Text = note.Date, Opacity = 0.7 });
+            foreach (var highlight in note.Highlights)
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+                if (!string.IsNullOrWhiteSpace(highlight.Icon))
+                    row.Children.Add(new TextBlock { Text = highlight.Icon, FontSize = 24 });
+                var text = new StackPanel { Spacing = 2 };
+                if (!string.IsNullOrWhiteSpace(highlight.Title))
+                    text.Children.Add(new TextBlock { Text = highlight.Title, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                if (!string.IsNullOrWhiteSpace(highlight.Text))
+                    text.Children.Add(new TextBlock { Text = highlight.Text, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                row.Children.Add(text);
+                list.Children.Add(row);
+            }
+        }
+        var close = new Button { Content = "Fermer", HorizontalAlignment = HorizontalAlignment.Right };
+        close.Click += (_, _) => dialog.Close();
+        list.Children.Add(close);
+        dialog.Content = new ScrollViewer
+        {
+            Content = list,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
+        };
+        await dialog.ShowDialog(this);
+        _releaseNotes.SaveLastSeenId(notes[0].Id);
     }
 
     private void AddSoftBlockPanel()

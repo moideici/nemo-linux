@@ -1,0 +1,68 @@
+[
+  {
+    "id": "2026-12-04-teste-moi",
+    "date": "2026-12-04",
+    "title": "Phiby : teste-moi et commandes rapides",
+    "highlights": [
+      {
+        "icon": "🎯",
+        "title": "Un petit contrôle QCM",
+        "text": "Tape /teste-moi (ou ouvre « Teste-moi » dans Phiby) pour réviser avec un contrôle corrigé dans le panneau : durée, nombre de questions, niveau et thèmes facultatifs."
+      },
+      {
+        "icon": "⌨️",
+        "title": "Commandes au clavier",
+        "text": "Tape / pour voir les commandes : /indice, /etapes, /reponse, /corrige, /teste-moi, /prof et /nouveau. Les flèches et Tab choisissent la commande."
+      },
+      {
+        "icon": "🧑‍🏫",
+        "title": "Le prof de la matière",
+        "text": "Choisis une matière : Phiby répond avec le professeur correspondant, et Jacob utilise le fournisseur Phiby actif."
+      }
+    ]
+  },
+  {
+    "id": "2026-12-04-jacob-parite",
+    "date": "2026-12-04",
+    "title": "Jacob : minuteur, aide progressive et journal",
+    "highlights": [
+      {
+        "icon": "⏱️",
+        "title": "Un minuteur par devoir",
+        "text": "Lance un minuteur de concentration sur le devoir choisi ; le temps est ajouté au journal du devoir quand tu t'arrêtes ou quand tu termines."
+      },
+      {
+        "icon": "🪜",
+        "title": "De l'indice à la correction",
+        "text": "L'aide progressive débloque un indice, puis la méthode, puis la correction, après confirmation « J'ai essayé par moi-même »."
+      },
+      {
+        "icon": "📝",
+        "title": "Modifications de fichiers encadrées",
+        "text": "Jacob peut proposer une modification d'un fichier texte du dossier de cours : un aperçu s'affiche et chaque écriture demande une nouvelle confirmation. Une sauvegarde privée est conservée."
+      }
+    ]
+  },
+  {
+    "id": "2026-12-04-omarchy",
+    "date": "2026-12-04",
+    "title": "Nemo s'installe sur Omarchy",
+    "highlights": [
+      {
+        "icon": "📦",
+        "title": "Un paquet Arch/Omarchy",
+        "text": "Le dossier packaging contient un PKGBUILD nemo-linux-git : construction locale avec makepkg -si, puis mises à jour avec yay -Syu ou paru -Syu."
+      },
+      {
+        "icon": "🖥️",
+        "title": "Icône de barre et fermeture propre",
+        "text": "Le tray ouvre Nemo, Phiby ou Jacob. Si le bureau n'a pas de tray, fermer la fenêtre quitte Nemo au lieu de le cacher."
+      },
+      {
+        "icon": "🌙",
+        "title": "Rappels doux sous Hyprland",
+        "text": "Le rappel de concentration reste facultatif, local et limité à un message toutes les dix minutes ; aucune fenêtre n'est fermée ni déplacée."
+      }
+    ]
+  }
+]

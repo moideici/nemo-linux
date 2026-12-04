@@ -10,7 +10,7 @@ fail() {
   exit 1
 }
 
-for file in packaging/PKGBUILD packaging/nemo-linux.desktop packaging/nemo-linux.sh scripts/install-linux.sh scripts/uninstall-linux.sh; do
+for file in packaging/PKGBUILD packaging/nemo-linux.desktop packaging/nemo-linux.sh scripts/install-linux.sh scripts/uninstall-linux.sh scripts/update-linux.sh scripts/make-release-manifest.sh scripts/smoke-update-linux.sh; do
   [[ -f "$file" ]] || fail "missing $file"
 done
 
@@ -18,6 +18,9 @@ bash -n packaging/PKGBUILD
 bash -n packaging/nemo-linux.sh
 bash -n scripts/install-linux.sh
 bash -n scripts/uninstall-linux.sh
+bash -n scripts/update-linux.sh
+bash -n scripts/make-release-manifest.sh
+bash -n scripts/smoke-update-linux.sh
 
 grep -q '^pkgname=nemo-linux-git$' packaging/PKGBUILD || fail "unexpected package name"
 grep -q '^arch=.*x86_64' packaging/PKGBUILD || fail "x86_64 must be supported"

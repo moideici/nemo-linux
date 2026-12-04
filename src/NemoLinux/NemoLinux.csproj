@@ -18,6 +18,9 @@
     <EmbeddedResource Include="Assets\ReleaseNotes.json" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="..\..\scripts\update-linux.sh" Link="scripts/update-linux.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\NemoPc.Core\NemoPc.Core.csproj" />
   </ItemGroup>
   <ItemGroup>

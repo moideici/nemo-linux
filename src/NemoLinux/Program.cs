@@ -12,6 +12,11 @@ internal static class Program
             LinuxScheduledSessionRunner.RunOnceAsync().GetAwaiter().GetResult();
             return;
         }
+        if (args is ["--self-check"])
+        {
+            Environment.ExitCode = LinuxSelfCheck.Run();
+            return;
+        }
 
         // Relance par un raccourci Hyprland : on réveille l'instance ouverte au lieu d'ouvrir une seconde fenêtre.
         var section = LinuxInstanceIpc.SectionFromArgs(args);

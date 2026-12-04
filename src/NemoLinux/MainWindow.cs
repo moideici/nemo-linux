@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
@@ -209,6 +210,7 @@ internal sealed class MainWindow : Window
             if (_config is not null) await RefreshAsync();
             try { await ShowReleaseNotesIfNeededAsync(); }
             catch (Exception ex) { LinuxDiagnosticLog.RecordFault("desktop", ex); }
+            AnnounceUpdateResult();
         };
         Closed += (_, _) =>
         {
@@ -851,13 +853,104 @@ internal sealed class MainWindow : Window
         };
         var show = new Button { Content = "Voir les nouveautés" };
         show.Click += async (_, _) => await ShowReleaseNotesAsync(LinuxReleaseNotesStore.LoadEmbedded());
+        var check = new Button { Content = "Rechercher une mise à jour" };
+        var install = new Button { Content = "Installer la mise à jour", IsVisible = false };
+        var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        LinuxUpdateManifest? pending = null;
+        check.Click += async (_, _) =>
+        {
+            check.IsEnabled = false;
+            install.IsVisible = false;
+            pending = null;
+            status.Text = "Recherche d’une nouvelle version…";
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+                var manifest = await LinuxUpdater.FetchManifestAsync(http, LinuxUpdater.ManifestUri());
+                if (!LinuxUpdater.IsNewer(LinuxReleaseNotesStore.AppVersion, manifest.Version))
+                {
+                    status.Text = $"Nemo est déjà à jour (version {LinuxReleaseNotesStore.AppVersion}).";
+                    return;
+                }
+                if (!LinuxUpdater.IsScriptInstall(
+                        AppContext.BaseDirectory,
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))
+                {
+                    status.Text = "Cette installation est gérée par le paquet Arch/Omarchy. " +
+                                  "Mets-la à jour avec « yay -Syu nemo-linux-git » (ou paru), puis relance Nemo.";
+                    return;
+                }
+                pending = manifest;
+                install.IsVisible = true;
+                status.Text = $"Version {manifest.Version} disponible. " +
+                              "Nemo va la télécharger, vérifier son empreinte, l’installer puis se relancer. " +
+                              "Tes réglages restent en place ; en cas d’échec, l’ancienne version est remise.";
+            }
+            catch (UpdateFailedException ex)
+            {
+                LinuxDiagnosticLog.RecordFault("desktop", ex);
+                status.Text = ex.StudentMessage;
+            }
+            catch (Exception ex)
+            {
+                LinuxDiagnosticLog.RecordFault("desktop", ex);
+                status.Text = "La recherche de mise à jour a échoué : " + ex.Message;
+            }
+            finally
+            {
+                check.IsEnabled = true;
+            }
+        };
+        install.Click += async (_, _) =>
+        {
+            if (pending is not { } manifest) return;
+            install.IsEnabled = false;
+            check.IsEnabled = false;
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+                var work = Path.Combine(Path.GetTempPath(), "nemo-linux-update", manifest.Version);
+                var progress = new Progress<double>(value => status.Text = $"Téléchargement… {value:P0}");
+                var zip = await LinuxUpdater.DownloadPackageAsync(http, manifest, work, progress);
+                status.Text = "Vérification et préparation de l’installation…";
+                var package = LinuxUpdater.ExtractPackage(zip, Path.Combine(work, "pkg"));
+                if (!LinuxUpdater.StartUpdate(
+                        package,
+                        AppContext.BaseDirectory,
+                        Environment.ProcessId,
+                        manifest.Version))
+                {
+                    status.Text = "Impossible de lancer le script de mise à jour. Réessaie, ou réinstalle avec scripts/install-linux.sh.";
+                    return;
+                }
+                status.Text = "Mise à jour lancée. Nemo se ferme, s’installe puis se relance.";
+                PrepareForShutdown();
+                if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+                    desktop.Shutdown();
+            }
+            catch (UpdateFailedException ex)
+            {
+                LinuxDiagnosticLog.RecordFault("desktop", ex);
+                status.Text = ex.StudentMessage;
+            }
+            catch (Exception ex)
+            {
+                LinuxDiagnosticLog.RecordFault("desktop", ex);
+                status.Text = "La mise à jour a échoué : " + ex.Message + " Rien n’a été installé.";
+            }
+            finally
+            {
+                install.IsEnabled = true;
+                check.IsEnabled = true;
+            }
+        };
         var update = new TextBlock
         {
-            Text = "Sur Omarchy/Arch, mets à jour avec « yay -Syu nemo-linux-git » (ou paru). " +
-                   "Une installation par script se met à jour en relançant scripts/install-linux.sh avec un nouveau build.",
+            Text = "Installation par script : Nemo peut se mettre à jour lui-même, avec vérification de la taille et du SHA-256. " +
+                   "Installation par paquet Arch/Omarchy : mets à jour avec « yay -Syu nemo-linux-git » (ou paru).",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap
         };
-        var content = new StackPanel { Spacing = 8, Children = { version, show, update } };
+        var content = new StackPanel { Spacing = 8, Children = { version, show, check, install, status, update } };
         _settingsContent.Children.Add(new Expander { Header = "Nouveautés et mise à jour", Content = content, IsExpanded = false });
     }
 
@@ -912,6 +1005,22 @@ internal sealed class MainWindow : Window
             Content = content,
             IsExpanded = false
         });
+    }
+
+    /// <summary>Le script de mise à jour écrit son résultat : on l'annonce une fois, au démarrage suivant.</summary>
+    private void AnnounceUpdateResult()
+    {
+        if (LinuxUpdater.TakeResult() is not { } result) return;
+        var title = result.Ok ? "Nemo Linux est à jour" : "Mise à jour annulée";
+        var text = result.Ok
+            ? (string.IsNullOrWhiteSpace(result.Version)
+                ? "La dernière version est installée."
+                : $"Version {result.Version.Split(' ')[0]} installée.")
+            : (string.IsNullOrWhiteSpace(result.Message)
+                ? "L’ancienne version a été remise en place."
+                : result.Message);
+        SetStatus(title + " : " + text);
+        _notifications.Notify(title, text);
     }
 
     private async Task ShowReleaseNotesIfNeededAsync()

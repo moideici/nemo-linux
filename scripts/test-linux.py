@@ -112,8 +112,10 @@ def main() -> int:
         steps.append(publish)
         if publish["status"] == "passed":
             steps.append(run_step("current_user_install_uninstall_smoke", ["bash", "scripts/smoke-install-linux.sh", str(publish_dir)]))
+            steps.append(run_step("script_update_and_rollback_smoke", ["bash", "scripts/smoke-update-linux.sh", str(publish_dir)]))
         else:
             steps.append(skipped("current_user_install_uninstall_smoke", "self-contained publish failed"))
+            steps.append(skipped("script_update_and_rollback_smoke", "self-contained publish failed"))
 
     failed = [step["name"] for step in steps if step["status"] == "failed"]
     report = {

@@ -552,8 +552,10 @@ public sealed class JacobEngine
             {
                 outcome = new ReviewOutcome(null, BuildFailure.From(ex), null, "");
             }
-            FinishReview(id, entry, outcome);
+            // Libérer la garde AVANT de publier l'état final : sinon un nouvel appel peut être ignoré
+            // pendant que ReviewRunning() dit déjà « plus en cours », et la relecture demandée est perdue.
             lock (_gate) { _reviewRuns.Remove(id); }
+            FinishReview(id, entry, outcome);
             cts.Dispose();
         });
     }

@@ -9,6 +9,10 @@ namespace NemoLinux;
 internal sealed class App : Application
 {
     private LinuxTrayHost? _trayHost;
+    private LinuxInstanceServer? _instanceServer;
+
+    /// <summary>La section à ouvrir au démarrage (<c>--phiby</c>, <c>--jacob</c>…), sinon l'accueil.</summary>
+    public static string InitialSection { get; set; } = LinuxInstanceIpc.DefaultSection;
 
     public App()
     {
@@ -40,6 +44,7 @@ internal sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var window = new MainWindow();
+            window.SelectSection(InitialSection);
             desktop.MainWindow = window;
             if (OperatingSystem.IsLinux())
             {
@@ -54,8 +59,20 @@ internal sealed class App : Application
                     LinuxDiagnosticLog.RecordFault("desktop", ex);
                     window.TrayAvailable = false;
                 }
+                try
+                {
+                    _instanceServer = new LinuxInstanceServer(window);
+                    _instanceServer.Start();
+                }
+                catch (Exception ex)
+                {
+                    // The app still runs without the single-instance shortcut.
+                    LinuxDiagnosticLog.RecordFault("desktop", ex);
+                }
                 desktop.Exit += (_, _) =>
                 {
+                    _instanceServer?.Dispose();
+                    _instanceServer = null;
                     _trayHost?.Dispose();
                     _trayHost = null;
                 };

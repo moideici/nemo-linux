@@ -16,6 +16,15 @@ During a study session, Omarchy/Hyprland users can optionally enable **Blocage l
 
 You can separately opt in to planned-session and daily-review reminders while Nemo is closed. A user-level `systemd --user` timer runs only while the user session is active. Automatic session start has its own opt-in, so reminders do not start a session. The app refreshes the timer's executable and environment when it opens. Nemo never locks the desktop; live systemd and browser-launch behavior still needs Omarchy verification.
 
+Nemo uses a single running instance. A second launch with `--phiby`, `--jacob`, `--ecole` or `--settings` sends the section to the instance already open (through a private Unix socket under `$XDG_RUNTIME_DIR`), then exits. On Omarchy/Hyprland, bind it like the Windows global shortcut:
+
+```conf
+bind = SUPER, P, exec, nemo-linux --phiby
+bind = SUPER, J, exec, nemo-linux --jacob
+```
+
+The Settings tab shows these lines with a copy button. If you installed with the script instead of the package, use `~/.local/opt/nemo-linux/NemoLinux` as the command.
+
 ## Run from source
 
 - .NET 10 SDK

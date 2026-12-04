@@ -59,6 +59,11 @@
         "text": "Le tray ouvre Nemo, Phiby ou Jacob. Si le bureau n'a pas de tray, fermer la fenêtre quitte Nemo au lieu de le cacher."
       },
       {
+        "icon": "⌨️",
+        "title": "Un raccourci comme sur Windows",
+        "text": "Ajoute les lignes Hyprland affichées dans Réglages : SUPER+P ouvre Phiby, SUPER+J ouvre Jacob. Nemo déjà lancé reçoit la demande et affiche la bonne section, sans deuxième fenêtre."
+      },
+      {
         "icon": "🌙",
         "title": "Rappels doux sous Hyprland",
         "text": "Le rappel de concentration reste facultatif, local et limité à un message toutes les dix minutes ; aucune fenêtre n'est fermée ni déplacée."

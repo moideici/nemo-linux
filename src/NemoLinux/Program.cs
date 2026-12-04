@@ -12,6 +12,11 @@ internal static class Program
             LinuxScheduledSessionRunner.RunOnceAsync().GetAwaiter().GetResult();
             return;
         }
+
+        // Relance par un raccourci Hyprland : on réveille l'instance ouverte au lieu d'ouvrir une seconde fenêtre.
+        var section = LinuxInstanceIpc.SectionFromArgs(args);
+        if (LinuxInstanceIpc.TrySend(LinuxInstanceIpc.SocketPath(), section)) return;
+        App.InitialSection = section;
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

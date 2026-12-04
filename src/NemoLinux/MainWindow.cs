@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -177,6 +178,7 @@ internal sealed class MainWindow : Window
         AddDiagnosticsPanel();
         AddSoftBlockPanel();
         AddReleaseNotesPanel();
+        AddShortcutPanel();
         Content = _tabs;
         _phibyPanel.BringPhibyIntoViewRequested += () => Dispatcher.UIThread.Post(() => _tabs.SelectedIndex = 2);
 
@@ -249,13 +251,19 @@ internal sealed class MainWindow : Window
         Activate();
     }
 
-    internal void OpenPhibyFromTray() => OpenTabFromTray(2);
+    internal void OpenPhibyFromTray() => OpenSection("phiby");
 
-    internal void OpenJacobFromTray() => OpenTabFromTray(3);
+    internal void OpenJacobFromTray() => OpenSection("jacob");
 
-    private void OpenTabFromTray(int index)
+    internal void SelectSection(string section)
     {
-        _tabs.SelectedIndex = index;
+        var index = LinuxInstanceIpc.TabIndex(section);
+        if (index >= 0 && index < _tabs.Items.Count) _tabs.SelectedIndex = index;
+    }
+
+    internal void OpenSection(string section)
+    {
+        SelectSection(section);
         ActivateFromTray();
     }
 
@@ -851,6 +859,59 @@ internal sealed class MainWindow : Window
         };
         var content = new StackPanel { Spacing = 8, Children = { version, show, update } };
         _settingsContent.Children.Add(new Expander { Header = "Nouveautés et mise à jour", Content = content, IsExpanded = false });
+    }
+
+    private void AddShortcutPanel()
+    {
+        const string phibyBind = "bind = SUPER, P, exec, nemo-linux --phiby";
+        const string jacobBind = "bind = SUPER, J, exec, nemo-linux --jacob";
+        var hint = new TextBlock
+        {
+            Text = "Sur Omarchy/Hyprland, ajoute ces lignes à ta configuration Hyprland " +
+                   "(par exemple ~/.config/hypr/bindings.conf), puis recharge Hyprland. " +
+                   "Si tu as installé par script, remplace « nemo-linux » par " +
+                   "~/.local/opt/nemo-linux/NemoLinux. Une relance avec --phiby ou --jacob " +
+                   "réveille Nemo déjà ouvert et affiche la bonne section.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        };
+        var binds = new TextBox
+        {
+            Text = phibyBind + "\n" + jacobBind,
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            TextWrapping = Avalonia.Media.TextWrapping.NoWrap,
+            FontFamily = new Avalonia.Media.FontFamily("monospace"),
+            MinHeight = 58
+        };
+        var copy = new Button { Content = "Copier les raccourcis" };
+        var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        copy.Click += async (_, _) =>
+        {
+            try
+            {
+                if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+                {
+                    await clipboard.SetTextAsync(binds.Text ?? "");
+                    status.Text = "Raccourcis copiés. Colle-les dans ta configuration Hyprland.";
+                }
+                else
+                {
+                    status.Text = "Le presse-papiers n’est pas disponible : sélectionne le texte ci-dessus.";
+                }
+            }
+            catch (Exception ex)
+            {
+                LinuxDiagnosticLog.RecordFault("desktop", ex);
+                status.Text = "Impossible de copier : sélectionne le texte ci-dessus.";
+            }
+        };
+        var content = new StackPanel { Spacing = 8, Children = { hint, binds, copy, status } };
+        _settingsContent.Children.Add(new Expander
+        {
+            Header = "Raccourci clavier (Hyprland)",
+            Content = content,
+            IsExpanded = false
+        });
     }
 
     private async Task ShowReleaseNotesIfNeededAsync()

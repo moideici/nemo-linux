@@ -1,0 +1,477 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NemoLinux.NemoStyles">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <!-- Palette reprise de la version web de Nemo. -->
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="NemoBg" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="NemoBg2" Color="#F8FAFC" />
+          <SolidColorBrush x:Key="NemoCard" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="NemoInk" Color="#0F172A" />
+          <SolidColorBrush x:Key="NemoMute" Color="#64748B" />
+          <SolidColorBrush x:Key="NemoLine" Color="#E2E8F0" />
+          <SolidColorBrush x:Key="NemoLine2" Color="#CBD5E1" />
+          <SolidColorBrush x:Key="NemoEdge" Color="#94A3B8" />
+          <SolidColorBrush x:Key="NemoAccent" Color="#2563EB" />
+          <SolidColorBrush x:Key="NemoAccentHover" Color="#1D4ED8" />
+          <SolidColorBrush x:Key="NemoAccentSoft" Color="#EFF4FF" />
+          <SolidColorBrush x:Key="NemoOnAccent" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="NemoYellow" Color="#FDF3D1" />
+          <SolidColorBrush x:Key="NemoYellowStrong" Color="#E0A100" />
+          <SolidColorBrush x:Key="NemoGreen" Color="#E2F6EA" />
+          <SolidColorBrush x:Key="NemoGreenStrong" Color="#22A55B" />
+          <SolidColorBrush x:Key="NemoPink" Color="#FCE4EA" />
+          <SolidColorBrush x:Key="NemoPinkStrong" Color="#E5486B" />
+          <SolidColorBrush x:Key="NemoCoral" Color="#FDE6DC" />
+          <SolidColorBrush x:Key="NemoCoralStrong" Color="#F2703F" />
+          <SolidColorBrush x:Key="NemoViolet" Color="#EDE7FD" />
+          <SolidColorBrush x:Key="NemoVioletStrong" Color="#7C5CE0" />
+          <SolidColorBrush x:Key="NemoSky" Color="#E8F0FE" />
+          <SolidColorBrush x:Key="NemoSkyStrong" Color="#3B82F6" />
+          <SolidColorBrush x:Key="NemoLogoDot" Color="#FF8A6D" />
+          <SolidColorBrush x:Key="NemoSuccess" Color="#166534" />
+          <SolidColorBrush x:Key="NemoError" Color="#B91C1C" />
+          <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#F8FAFC" />
+          <SolidColorBrush x:Key="ExpanderHeaderForeground" Color="#0F172A" />
+          <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="#E2E8F0" />
+          <SolidColorBrush x:Key="ExpanderChevronForeground" Color="#64748B" />
+          <SolidColorBrush x:Key="ExpanderContentBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="#E2E8F0" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="NemoBg" Color="#0A0C10" />
+          <SolidColorBrush x:Key="NemoBg2" Color="#0F1218" />
+          <SolidColorBrush x:Key="NemoCard" Color="#12161D" />
+          <SolidColorBrush x:Key="NemoInk" Color="#E7EAF0" />
+          <SolidColorBrush x:Key="NemoMute" Color="#8B94A7" />
+          <SolidColorBrush x:Key="NemoLine" Color="#222834" />
+          <SolidColorBrush x:Key="NemoLine2" Color="#323B4B" />
+          <SolidColorBrush x:Key="NemoEdge" Color="#5B6578" />
+          <SolidColorBrush x:Key="NemoAccent" Color="#6C9CFF" />
+          <SolidColorBrush x:Key="NemoAccentHover" Color="#8AB2FF" />
+          <SolidColorBrush x:Key="NemoAccentSoft" Color="#14203A" />
+          <SolidColorBrush x:Key="NemoOnAccent" Color="#0A0C10" />
+          <SolidColorBrush x:Key="NemoYellow" Color="#33290F" />
+          <SolidColorBrush x:Key="NemoYellowStrong" Color="#F2C23D" />
+          <SolidColorBrush x:Key="NemoGreen" Color="#12301F" />
+          <SolidColorBrush x:Key="NemoGreenStrong" Color="#4CD38A" />
+          <SolidColorBrush x:Key="NemoPink" Color="#3A1822" />
+          <SolidColorBrush x:Key="NemoPinkStrong" Color="#FF7A99" />
+          <SolidColorBrush x:Key="NemoCoral" Color="#3A2016" />
+          <SolidColorBrush x:Key="NemoCoralStrong" Color="#FF9564" />
+          <SolidColorBrush x:Key="NemoViolet" Color="#251C45" />
+          <SolidColorBrush x:Key="NemoVioletStrong" Color="#A48BFF" />
+          <SolidColorBrush x:Key="NemoSky" Color="#15233F" />
+          <SolidColorBrush x:Key="NemoSkyStrong" Color="#6C9CFF" />
+          <SolidColorBrush x:Key="NemoLogoDot" Color="#FF8A6D" />
+          <SolidColorBrush x:Key="NemoSuccess" Color="#4CD38A" />
+          <SolidColorBrush x:Key="NemoError" Color="#FF7A99" />
+          <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#0F1218" />
+          <SolidColorBrush x:Key="ExpanderHeaderForeground" Color="#E7EAF0" />
+          <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="#222834" />
+          <SolidColorBrush x:Key="ExpanderChevronForeground" Color="#8B94A7" />
+          <SolidColorBrush x:Key="ExpanderContentBackground" Color="#12161D" />
+          <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="#222834" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+
+      <FontFamily x:Key="NemoBody">avares://NemoLinux/Assets/Fonts#Inter</FontFamily>
+      <FontFamily x:Key="NemoDisplay">avares://NemoLinux/Assets/Fonts/BricolageGrotesque-ExtraBold.ttf#Bricolage Grotesque 96pt ExtraBold</FontFamily>
+      <FontFamily x:Key="NemoMono">avares://NemoLinux/Assets/Fonts/DMMono-Regular.ttf#DM Mono</FontFamily>
+      <FontFamily x:Key="NemoMonoMedium">avares://NemoLinux/Assets/Fonts/DMMono-Medium.ttf#DM Mono Medium</FontFamily>
+
+  <!-- ============================== Boutons ============================== -->
+  <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
+    <Setter Property="Background" Value="{DynamicResource NemoCard}" />
+    <Setter Property="Foreground" Value="{DynamicResource NemoInk}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource NemoLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="14,9" />
+    <Setter Property="MinHeight" Value="40" />
+    <Setter Property="FontFamily" Value="{DynamicResource NemoBody}" />
+    <Setter Property="FontSize" Value="13.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="PART_Root"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{TemplateBinding CornerRadius}"
+                Padding="{TemplateBinding Padding}">
+          <ContentPresenter Name="PART_ContentPresenter"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                            RecognizesAccessKey="True" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#PART_Root">
+      <Setter Property="Background" Value="{DynamicResource NemoAccentSoft}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource NemoLine2}" />
+    </Style>
+    <Style Selector="^:pressed /template/ Border#PART_Root">
+      <Setter Property="Background" Value="{DynamicResource NemoBg2}" />
+    </Style>
+    <Style Selector="^:disabled">
+      <Setter Property="Opacity" Value="0.5" />
+    </Style>
+    <Style Selector="^.primary">
+      <Setter Property="Background" Value="{DynamicResource NemoAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource NemoOnAccent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource NemoAccent}" />
+    </Style>
+    <Style Selector="^.primary:pointerover /template/ Border#PART_Root">
+      <Setter Property="Background" Value="{DynamicResource NemoAccentHover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource NemoAccentHover}" />
+    </Style>
+    <Style Selector="^.reward">
+      <Setter Property="Background" Value="{DynamicResource NemoYellow}" />
+      <Setter Property="Foreground" Value="{DynamicResource NemoInk}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource NemoInk}" />
+    </Style>
+    <Style Selector="^.ghost">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="10,6" />
+    </Style>
+    <Style Selector="^.ghost:pointerover /template/ Border#PART_Root">
+      <Setter Property="Background" Value="{DynamicResource NemoAccentSoft}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="^.large">
+      <Setter Property="MinHeight" Value="46" />
+      <Setter Property="FontSize" Value="14.5" />
+      <Setter Property="Padding" Value="18,11" />
+    </Style>
+    <Style Selector="^.listRow">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Background" Value="{DynamicResource NemoBg2}" />
+      <Setter Property="Padding" Value="14,11" />
+    </Style>
+    <Style Selector="^.listRow:pointerover /template/ Border#PART_Root">
+      <Setter Property="Background" Value="{DynamicResource NemoAccentSoft}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource NemoAccent}" />
+    </Style>
+  </ControlTheme>
+
+  <!-- ============================== Navigation ============================== -->
+  <ControlTheme x:Key="{x:Type TabControl}" TargetType="TabControl">
+    <Setter Property="Background" Value="{DynamicResource NemoBg}" />
+    <Setter Property="ItemsPanel">
+      <ItemsPanelTemplate>
+        <StackPanel Orientation="Horizontal" Spacing="3" />
+      </ItemsPanelTemplate>
+    </Setter>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid RowDefinitions="64,*" Background="{TemplateBinding Background}">
+          <Border Grid.Row="0"
+                  Background="{DynamicResource NemoBg}"
+                  BorderBrush="{DynamicResource NemoLine}"
+                  BorderThickness="0,0,0,1">
+            <Grid Margin="30,0" ColumnDefinitions="Auto,*,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="nem" Classes="logoWord" />
+                <Ellipse Width="22" Height="22"
+                         Fill="{DynamicResource NemoLogoDot}"
+                         Stroke="{DynamicResource NemoInk}"
+                         StrokeThickness="2.5"
+                         Margin="-2,2,0,0"
+                         VerticalAlignment="Center" />
+              </StackPanel>
+              <ItemsPresenter Grid.Column="1"
+                              Name="PART_ItemsPresenter"
+                              ItemsPanel="{TemplateBinding ItemsPanel}"
+                              HorizontalAlignment="Right"
+                              VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+          <ContentPresenter Grid.Row="1"
+                            Name="PART_SelectedContentHost"
+                            Content="{TemplateBinding SelectedContent}"
+                            ContentTemplate="{TemplateBinding SelectedContentTemplate}" />
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </ControlTheme>
+
+  <ControlTheme x:Key="{x:Type TabItem}" TargetType="TabItem">
+    <Setter Property="Foreground" Value="{DynamicResource NemoMute}" />
+    <Setter Property="FontFamily" Value="{DynamicResource NemoBody}" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Padding" Value="14,8" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="PART_LayoutRoot"
+                Background="Transparent"
+                BorderBrush="Transparent"
+                BorderThickness="1"
+                CornerRadius="999"
+                Padding="{TemplateBinding Padding}">
+          <ContentPresenter Name="PART_ContentPresenter"
+                            Content="{TemplateBinding Header}"
+                            ContentTemplate="{TemplateBinding HeaderTemplate}"
+                            HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource NemoAccentSoft}" />
+    </Style>
+    <Style Selector="^:selected">
+      <Setter Property="Foreground" Value="{DynamicResource NemoInk}" />
+    </Style>
+    <Style Selector="^:selected /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource NemoYellow}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource NemoInk}" />
+    </Style>
+  </ControlTheme>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <!-- ============================== Fenêtre ============================== -->
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource NemoBg}" />
+    <Setter Property="Foreground" Value="{DynamicResource NemoInk}" />
+    <Setter Property="FontFamily" Value="{DynamicResource NemoBody}" />
+    <Setter Property="FontSize" Value="14" />
+  </Style>
+
+  <Style Selector="ScrollViewer">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <!-- ============================== Typographie ============================== -->
+  <Style Selector="TextBlock">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="Foreground" Value="{DynamicResource NemoInk}" />
+  </Style>
+  <Style Selector="TextBlock.h1">
+    <Setter Property="FontFamily" Value="{DynamicResource NemoDisplay}" />
+    <Setter Property="FontSize" Value="32" />
+    <Setter Property="FontWeight" Value="ExtraBold" />
+    <Setter Property="LetterSpacing" Value="-0.6" />
+    <Setter Property="LineHeight" Value="38" />
+  </Style>
+  <Style Selector="TextBlock.h2">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="-0.2" />
+  </Style>
+  <Style Selector="TextBlock.h3">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.eyebrow">
+    <Setter Property="FontFamily" Value="{DynamicResource NemoMonoMedium}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="1.2" />
+    <Setter Property="Foreground" Value="{DynamicResource NemoMute}" />
+  </Style>
+  <Style Selector="TextBlock.eyebrowInk">
+    <Setter Property="FontFamily" Value="{DynamicResource NemoMonoMedium}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="1.2" />
+    <Setter Property="Foreground" Value="{DynamicResource NemoInk}" />
+  </Style>
+  <Style Selector="TextBlock.caption">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource NemoMute}" />
+  </Style>
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource NemoMute}" />
+  </Style>
+  <Style Selector="TextBlock.mono">
+    <Setter Property="FontFamily" Value="{DynamicResource NemoMono}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource NemoMute}" />
+  </Style>
+  <Style Selector="TextBlock.monoStrong">
+    <Setter Property="FontFamily" Value="{DynamicResource NemoMonoMedium}" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="TextBlock.logoWord">
+    <Setter Property="FontFamily" Value="{DynamicResource NemoDisplay}" />
+    <Setter Property="FontSize" Value="30" />
+    <Setter Property="FontWeight" Value="ExtraBold" />
+    <Setter Property="LetterSpacing" Value="-1.2" />
+    <Setter Property="Foreground" Value="{DynamicResource NemoInk}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.statValue">
+    <Setter Property="FontFamily" Value="{DynamicResource NemoDisplay}" />
+    <Setter Property="FontSize" Value="26" />
+    <Setter Property="FontWeight" Value="ExtraBold" />
+    <Setter Property="LetterSpacing" Value="-0.5" />
+  </Style>
+  <Style Selector="TextBlock.statLabel">
+    <Setter Property="FontFamily" Value="{DynamicResource NemoMono}" />
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="LetterSpacing" Value="0.8" />
+    <Setter Property="Foreground" Value="{DynamicResource NemoMute}" />
+  </Style>
+  <Style Selector="TextBlock.scoreGood">
+    <Setter Property="Foreground" Value="{DynamicResource NemoGreenStrong}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.scoreBad">
+    <Setter Property="Foreground" Value="{DynamicResource NemoPinkStrong}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <!-- ============================== Cartes et surfaces ============================== -->
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{DynamicResource NemoCard}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource NemoLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Padding" Value="22" />
+    <Setter Property="BoxShadow" Value="0 1 2 0 #10000000, 0 12 28 -18 #24000000" />
+  </Style>
+  <Style Selector="Border.notice">
+    <Setter Property="Background" Value="{DynamicResource NemoAccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource NemoLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+  <Style Selector="Border.dueBanner">
+    <Setter Property="Background" Value="{DynamicResource NemoSky}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource NemoLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="16,14" />
+  </Style>
+  <Style Selector="Border.row">
+    <Setter Property="Background" Value="{DynamicResource NemoBg2}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource NemoLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+  <Style Selector="Border.rowSky">
+    <Setter Property="Background" Value="{DynamicResource NemoSky}" />
+  </Style>
+  <Style Selector="Border.rowCoral">
+    <Setter Property="Background" Value="{DynamicResource NemoCoral}" />
+  </Style>
+  <Style Selector="Border.chip">
+    <Setter Property="Background" Value="{DynamicResource NemoBg2}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource NemoLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="12,4" />
+  </Style>
+  <Style Selector="Border.chipSky">
+    <Setter Property="Background" Value="{DynamicResource NemoSky}" />
+  </Style>
+  <Style Selector="Border.chipGreen">
+    <Setter Property="Background" Value="{DynamicResource NemoGreen}" />
+  </Style>
+  <Style Selector="Border.chipYellow">
+    <Setter Property="Background" Value="{DynamicResource NemoYellow}" />
+  </Style>
+  <Style Selector="Border.chipPink">
+    <Setter Property="Background" Value="{DynamicResource NemoPink}" />
+  </Style>
+  <Style Selector="Border.chipViolet">
+    <Setter Property="Background" Value="{DynamicResource NemoViolet}" />
+  </Style>
+  <Style Selector="Border.chipCoral">
+    <Setter Property="Background" Value="{DynamicResource NemoCoral}" />
+  </Style>
+  <Style Selector="Border.stat">
+    <Setter Property="Background" Value="{DynamicResource NemoBg2}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource NemoLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="12,10" />
+    <Setter Property="Width" Value="128" />
+    <Setter Property="Margin" Value="0,0,8,8" />
+  </Style>
+  <Style Selector="Border.statAccent">
+    <Setter Property="Background" Value="{DynamicResource NemoAccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource NemoAccentSoft}" />
+  </Style>
+  <Style Selector="Border.badge">
+    <Setter Property="Background" Value="{DynamicResource NemoYellow}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource NemoInk}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Border.bar">
+    <Setter Property="Background" Value="{DynamicResource NemoAccent}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Width" Value="16" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+  </Style>
+
+  <!-- ============================== Champs ============================== -->
+  <Style Selector="TextBox">
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="MinHeight" Value="42" />
+    <Setter Property="Padding" Value="12,9" />
+    <Setter Property="FontFamily" Value="{DynamicResource NemoBody}" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource NemoLine}" />
+    <Setter Property="Background" Value="{DynamicResource NemoCard}" />
+  </Style>
+  <Style Selector="ComboBox">
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="MinHeight" Value="42" />
+    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="FontFamily" Value="{DynamicResource NemoBody}" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="BorderBrush" Value="{DynamicResource NemoLine}" />
+    <Setter Property="Background" Value="{DynamicResource NemoCard}" />
+  </Style>
+  <Style Selector="ComboBoxItem">
+    <Setter Property="FontFamily" Value="{DynamicResource NemoBody}" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="Padding" Value="12,8" />
+  </Style>
+  <Style Selector="CheckBox">
+    <Setter Property="FontFamily" Value="{DynamicResource NemoBody}" />
+    <Setter Property="FontSize" Value="13.5" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Foreground" Value="{DynamicResource NemoInk}" />
+  </Style>
+  <Style Selector="RadioButton">
+    <Setter Property="FontFamily" Value="{DynamicResource NemoBody}" />
+    <Setter Property="FontSize" Value="13.5" />
+  </Style>
+  <Style Selector="Expander">
+    <Setter Property="FontFamily" Value="{DynamicResource NemoBody}" />
+    <Setter Property="Foreground" Value="{DynamicResource NemoInk}" />
+    <Setter Property="Background" Value="{DynamicResource NemoBg2}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource NemoLine}" />
+  </Style>
+  <Style Selector="Expander /template/ ToggleButton#PART_toggle">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="MinHeight" Value="42" />
+    <Setter Property="Background" Value="{DynamicResource NemoBg2}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource NemoLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="14,8" />
+  </Style>
+</Styles>

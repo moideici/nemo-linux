@@ -25,7 +25,11 @@ internal sealed class App : Application
             LinuxDiagnosticLog.RecordFault("ui", eventArgs.Exception);
     }
 
-    public override void Initialize() => Styles.Add(new FluentTheme());
+    public override void Initialize()
+    {
+        Styles.Add(new FluentTheme());
+        Styles.Add(new NemoStyles());
+    }
 
     public static void ApplyTheme(string theme)
     {

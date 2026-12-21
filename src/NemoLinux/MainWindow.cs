@@ -26,9 +26,7 @@ internal sealed class MainWindow : Window
     private readonly LinuxFocusSettingsStore _focusSettings = new();
     private readonly LinuxReleaseNotesStore _releaseNotes = new();
     private readonly LinuxSoftBlockMonitor _softBlock = new(new LinuxNotificationService());
-    private readonly StackPanel _homeContent = new() { Spacing = 12 };
     private readonly StackPanel _settingsContent = new() { Spacing = 12 };
-    private readonly StackPanel _phibyContent = new() { Spacing = 12 };
     private readonly StackPanel _ecoleDirecteHost = new() { Spacing = 10 };
     private readonly StackPanel _jacobHost = new() { Spacing = 10 };
     private readonly TabControl _tabs = LinuxAccessibility.Name(new TabControl(), "Sections principales de Nemo");
@@ -78,21 +76,162 @@ internal sealed class MainWindow : Window
 
     public MainWindow()
     {
-        Title = "Nemo Linux";
-        Width = 780;
-        Height = 680;
-        MinWidth = 520;
-        MinHeight = 420;
+        Title = "Nemo";
+        Width = 1180;
+        Height = 820;
+        MinWidth = 920;
+        MinHeight = 600;
 
-        var header = new StackPanel { Spacing = 4 };
-        header.Children.Add(new TextBlock { Text = "nemo", FontSize = 34, FontWeight = Avalonia.Media.FontWeight.Bold });
-        header.Children.Add(new TextBlock { Text = "Planning et révisions", FontSize = 16 });
-        _homeContent.Children.Add(header);
-        _homeContent.Children.Add(new Border { Height = 1, Background = Avalonia.Media.Brushes.Gray, Margin = new Thickness(0, 4) });
+        _tabs.ItemsPanel = new Avalonia.Controls.Templates.FuncTemplate<Panel?>(() =>
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 });
+
+        _connectionHint.Classes.Add("caption");
+        _linkHint.Classes.Add("caption");
+        _manualLinkHint.Classes.Add("h3");
+        _connectionTitle.Classes.Add("h2");
+        _status.Text = "Prêt.";
+        _status.Classes.Add("caption");
+
+        // ---- Accueil : tableau de bord -------------------------------------------------
+        _dashboardHost.Classes.Add("card");
+        SetDashboardPlaceholder();
+
+        // ---- Accueil : planning --------------------------------------------------------
+        _sync.Classes.Add("ghost");
+        _sync.Content = "↻ Actualiser";
+        _sync.VerticalAlignment = VerticalAlignment.Center;
+        _sync.Click += async (_, _) => await RefreshAsync();
+
+        var planHeading = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var planTitles = new StackPanel { Spacing = 2 };
+        planTitles.Children.Add(new TextBlock { Text = "CETTE SEMAINE", Classes = { "eyebrow" } });
+        planTitles.Children.Add(new TextBlock { Text = "Ton planning", Classes = { "h2" } });
+        planHeading.Children.Add(planTitles);
+        Grid.SetColumn(_sync, 1);
+        planHeading.Children.Add(_sync);
+
+        _planHost.Child = new TextBlock
+        {
+            Text = "Le planning s'affichera après la connexion à ton compte Nemo.",
+            Classes = { "caption" },
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        };
+        _scheduleNotice.Classes.Add("caption");
+        _startPlannedSession.Classes.Add("primary");
+        _startPlannedSession.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var planCard = Card(new StackPanel
+        {
+            Spacing = 14,
+            Children = { planHeading, _planHost, _startPlannedSession, _scheduleNotice }
+        });
+
+        // ---- Accueil : composeur de séance --------------------------------------------
+        var sessionHeading = new StackPanel { Spacing = 2 };
+        sessionHeading.Children.Add(new TextBlock { Text = "DÉMARRER", Classes = { "eyebrow" } });
+        sessionHeading.Children.Add(new TextBlock { Text = "Ta séance", Classes = { "h2" } });
+
+        var durationRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        durationRow.Children.Add(new TextBlock { Text = "Durée", Classes = { "caption" }, VerticalAlignment = VerticalAlignment.Center });
+        foreach (var duration in LinuxStudySessionOptions.Durations) _sessionDuration.Items.Add(duration);
+        _sessionDuration.SelectedIndex = 1;
+        _sessionDuration.SelectionChanged += (_, _) => _startSession.Content = $"Démarrer une séance de {SelectedSessionMinutes()} min";
+        durationRow.Children.Add(_sessionDuration);
+
+        _sessionNotes.TextChanged += (_, _) => { if (_sessionNotes.IsFocused) _sessionNotesEdited = true; };
+        _prepareWithPhiby.Content = "Préparer avec Phiby";
+        _prepareWithPhiby.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _prepareWithPhiby.Click += async (_, _) => await _phibyPanel.AskForStudyAsync(SelectedSessionMinutes(), _sessionTopic.Text, _sessionNotes.Text);
+        _startSession.Classes.Add("primary");
+        _startSession.Classes.Add("large");
+        _startSession.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _startSession.Click += async (_, _) => await StartSessionAsync();
+        _review.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _review.Click += async (_, _) => await StartReviewAsync();
+        _resumeSession.Click += (_, _) => ResumeSession();
+        _checkSession.Click += async (_, _) => await CheckSessionAsync();
+        _sessionHost.Children.Add(_resumeSession);
+        _sessionHost.Children.Add(_checkSession);
+
+        var sessionCard = Card(new StackPanel
+        {
+            Spacing = 12,
+            Children =
+            {
+                sessionHeading,
+                durationRow,
+                new TextBlock { Text = "Matière ou thème (facultatif)", Classes = { "caption" } },
+                _sessionTopic,
+                new TextBlock { Text = "Ce que tu as vu en cours (facultatif)", Classes = { "caption" } },
+                _sessionNotes,
+                new TextBlock
+                {
+                    Text = "Le cahier de texte peut préremplir ces notes. Elles restent ici jusqu'à ce que tu demandes à Phiby de préparer la séance.",
+                    Classes = { "caption" },
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap
+                },
+                _startSession,
+                _prepareWithPhiby,
+                _review,
+                _sessionHost
+            }
+        });
+
+        // ---- Accueil : rappels ---------------------------------------------------------
+        _autoStartPlannedSessions.Content = new TextBlock
+        {
+            Text = "Démarrer automatiquement les créneaux Nemo, même si Nemo est fermé (sans verrouiller Linux)",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        };
+        _autoStartPlannedSessions.IsChecked = _scheduleState.AutoStartPlannedSessions;
+        _autoStartPlannedSessions.Click += async (_, _) => await UpdatePlannedAutoStartAsync();
+        _backgroundReminders.Content = new TextBlock
+        {
+            Text = "Recevoir les rappels de créneaux et de révision quand Nemo est fermé",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        };
+        _backgroundReminders.IsChecked = _scheduleState.BackgroundReminders;
+        _backgroundReminders.Click += async (_, _) => await UpdateBackgroundRemindersAsync();
+        _startPlannedSession.Click += async (_, _) => await StartPlannedSessionAsync();
+
+        var reminderHeading = new StackPanel { Spacing = 2 };
+        reminderHeading.Children.Add(new TextBlock { Text = "RAPPELS", Classes = { "eyebrow" } });
+        reminderHeading.Children.Add(new TextBlock { Text = "Automatisation", Classes = { "h2" } });
+        var reminderCard = Card(new StackPanel
+        {
+            Spacing = 10,
+            Children = { reminderHeading, _autoStartPlannedSessions, _backgroundReminders }
+        });
+
+        var homeGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("3*,2*"),
+            ColumnSpacing = 20
+        };
+        var homeLeft = new StackPanel { Spacing = 20, Children = { _dashboardHost, planCard } };
+        var homeRight = new StackPanel
+        {
+            Spacing = 20,
+            Children =
+            {
+                sessionCard,
+                reminderCard,
+                new Border { Classes = { "notice" }, Child = _status }
+            }
+        };
+        Grid.SetColumn(homeRight, 1);
+        homeGrid.Children.Add(homeLeft);
+        homeGrid.Children.Add(homeRight);
+
+        // ---- Réglages -------------------------------------------------------------------
+        var settingsHeading = new StackPanel { Spacing = 3 };
+        settingsHeading.Children.Add(new TextBlock { Text = "RÉGLAGES", Classes = { "eyebrow" } });
+        settingsHeading.Children.Add(new TextBlock { Text = "Ton compte et ton apparence", Classes = { "h1" } });
+        _settingsContent.Spacing = 14;
         _settingsContent.Children.Add(_connectionTitle);
         _settingsContent.Children.Add(_connectionHint);
         _settingsContent.Children.Add(_linkHint);
         _settingsContent.Children.Add(_linkCode);
+        _linkAccount.Classes.Add("primary");
         _linkAccount.Click += async (_, _) => await LinkAccountAsync();
         _settingsContent.Children.Add(_linkAccount);
         _settingsContent.Children.Add(_manualLinkHint);
@@ -101,81 +240,46 @@ internal sealed class MainWindow : Window
         _autostartToggle.IsVisible = OperatingSystem.IsLinux();
         _autostartToggle.IsChecked = _autostart.IsEnabled;
         _autostartToggle.Click += (_, _) => UpdateAutostart();
+        _autostartToggle.Content = new TextBlock
+        {
+            Text = "Démarrer Nemo à l'ouverture de session",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        };
         _settingsContent.Children.Add(_autostartToggle);
-        _settingsContent.Children.Add(new TextBlock { Text = "Apparence" });
+        _settingsContent.Children.Add(new TextBlock { Text = "Apparence", Classes = { "h3" } });
         _appearanceChoice.Items.Add("Selon le système");
         _appearanceChoice.Items.Add("Clair");
         _appearanceChoice.Items.Add("Sombre");
         _appearanceChoice.SelectedIndex = _appearance.Load() switch { "light" => 1, "dark" => 2, _ => 0 };
         _appearanceChoice.SelectionChanged += (_, _) => UpdateAppearance();
         _settingsContent.Children.Add(_appearanceChoice);
+        _connect.Classes.Add("primary");
         _connect.Click += async (_, _) => await ConnectAsync();
         _settingsContent.Children.Add(_connect);
         _disconnect = new Button { Content = "Déconnecter et supprimer le jeton", IsVisible = false };
         _disconnect.Click += (_, _) => Disconnect();
         _settingsContent.Children.Add(_disconnect);
-        _dashboardHost.Padding = new Thickness(14);
-        _dashboardHost.CornerRadius = new CornerRadius(8);
-        _dashboardHost.BorderThickness = new Thickness(1);
-        _dashboardHost.BorderBrush = Avalonia.Media.Brushes.Gray;
-        _dashboardHost.Child = new TextBlock { Text = "Mon espace · les chiffres apparaîtront après la première synchronisation.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        _homeContent.Children.Add(_dashboardHost);
-        var durationOptions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
-        durationOptions.Children.Add(new TextBlock { Text = "Durée de séance", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
-        foreach (var duration in LinuxStudySessionOptions.Durations) _sessionDuration.Items.Add(duration);
-        _sessionDuration.SelectedIndex = 1;
-        _sessionDuration.SelectionChanged += (_, _) => _startSession.Content = $"Démarrer une séance de {SelectedSessionMinutes()} min";
-        durationOptions.Children.Add(_sessionDuration);
-        _homeContent.Children.Add(durationOptions);
-        _homeContent.Children.Add(new TextBlock { Text = "Matière ou thème (facultatif)" });
-        _homeContent.Children.Add(_sessionTopic);
-        _homeContent.Children.Add(new TextBlock { Text = "Ce que tu as vu en cours (facultatif)" });
-        _sessionNotes.TextChanged += (_, _) => { if (_sessionNotes.IsFocused) _sessionNotesEdited = true; };
-        _homeContent.Children.Add(_sessionNotes);
-        _homeContent.Children.Add(new TextBlock
+
+        var settingsPage = new StackPanel
         {
-            Text = "Le cahier de texte peut préremplir ces notes. Elles restent ici jusqu'à ce que tu demandes à Phiby de préparer la séance.",
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap
-        });
-        _prepareWithPhiby.Click += async (_, _) => await _phibyPanel.AskForStudyAsync(SelectedSessionMinutes(), _sessionTopic.Text, _sessionNotes.Text);
-        _homeContent.Children.Add(_prepareWithPhiby);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        _sync.Click += async (_, _) => await RefreshAsync();
-        _review.Click += async (_, _) => await StartReviewAsync();
-        _startSession.Click += async (_, _) => await StartSessionAsync();
-        actions.Children.Add(_sync);
-        actions.Children.Add(_review);
-        actions.Children.Add(_startSession);
-        _homeContent.Children.Add(actions);
-        _homeContent.Children.Add(_planHost);
-        _startPlannedSession.Click += async (_, _) => await StartPlannedSessionAsync();
-        _autoStartPlannedSessions.IsChecked = _scheduleState.AutoStartPlannedSessions;
-        _autoStartPlannedSessions.Click += async (_, _) => await UpdatePlannedAutoStartAsync();
-        _homeContent.Children.Add(_autoStartPlannedSessions);
-        _backgroundReminders.IsChecked = _scheduleState.BackgroundReminders;
-        _backgroundReminders.Click += async (_, _) => await UpdateBackgroundRemindersAsync();
-        _homeContent.Children.Add(_backgroundReminders);
-        _homeContent.Children.Add(_startPlannedSession);
-        _resumeSession.Click += (_, _) => ResumeSession();
-        _checkSession.Click += async (_, _) => await CheckSessionAsync();
-        _sessionHost.Children.Add(_resumeSession);
-        _sessionHost.Children.Add(_checkSession);
-        _homeContent.Children.Add(_sessionHost);
-        _homeContent.Children.Add(_scheduleNotice);
-        _phibyContent.Children.Add(new Border
-        {
-            Padding = new Thickness(16),
-            CornerRadius = new CornerRadius(8),
-            BorderThickness = new Thickness(1),
-            BorderBrush = Avalonia.Media.Brushes.Gray,
-            Child = _phibyPanel
-        });
-        _tabs.Items.Add(new TabItem { Header = "Accueil", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _homeContent } });
-        _tabs.Items.Add(new TabItem { Header = "ÉcoleDirecte", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _ecoleDirecteHost } });
-        _tabs.Items.Add(new TabItem { Header = "Phiby", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _phibyContent } });
-        _tabs.Items.Add(new TabItem { Header = "Jacob", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _jacobHost } });
-        _tabs.Items.Add(new TabItem { Header = "Réglages", Content = new ScrollViewer { Padding = new Thickness(28), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _settingsContent } });
-        _homeContent.Children.Add(_status);
+            Spacing = 20,
+            Children = { settingsHeading, Card(_settingsContent) }
+        };
+
+        SetSectionPlaceholder(_ecoleDirecteHost,
+            "Connecte ton compte Nemo dans Réglages pour importer l'emploi du temps, les devoirs et les notes ÉcoleDirecte. Rien ne quitte ton PC sans ton accord.");
+        SetSectionPlaceholder(_jacobHost,
+            "Connecte ton compte Nemo dans Réglages pour retrouver tes devoirs et l'aide progressive de Jacob, avec ton fournisseur IA préféré.");
+
+        var ecolePage = SectionPage("ÉCOLEDIRECTE", "Ton compte scolaire", _ecoleDirecteHost);
+        var phibyPage = SectionPage("PHIBY", "Ton compagnon de révision", Card(_phibyPanel));
+        var jacobPage = SectionPage("JACOB", "Ton aide aux devoirs", _jacobHost);
+
+        _tabs.Items.Add(Tab("Accueil", homeGrid));
+        _tabs.Items.Add(Tab("ÉcoleDirecte", ecolePage));
+        _tabs.Items.Add(Tab("Phiby", phibyPage));
+        _tabs.Items.Add(Tab("Jacob", jacobPage));
+        _tabs.Items.Add(Tab("Réglages", settingsPage));
         AddDiagnosticsPanel();
         AddSoftBlockPanel();
         AddReleaseNotesPanel();
@@ -242,6 +346,52 @@ internal sealed class MainWindow : Window
     }
 
     internal bool TrayAvailable { get; set; }
+
+    private static Border Card(Control content) => new() { Classes = { "card" }, Child = content };
+
+    private static StackPanel SectionPage(string eyebrow, string title, Control content)
+    {
+        var heading = new StackPanel { Spacing = 3 };
+        heading.Children.Add(new TextBlock { Text = eyebrow, Classes = { "eyebrow" } });
+        heading.Children.Add(new TextBlock { Text = title, Classes = { "h1" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        return new StackPanel { Spacing = 18, Children = { heading, content } };
+    }
+
+    private void SetSectionPlaceholder(StackPanel host, string text)
+    {
+        host.Children.Clear();
+        var stack = new StackPanel { Spacing = 10 };
+        stack.Children.Add(new TextBlock { Text = text, Classes = { "caption" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        var settings = new Button { Content = "Ouvrir les réglages", HorizontalAlignment = HorizontalAlignment.Left };
+        settings.Click += (_, _) => _tabs.SelectedIndex = 4;
+        stack.Children.Add(settings);
+        host.Children.Add(Card(stack));
+    }
+
+    private static TabItem Tab(string title, Control content) => new()
+    {
+        Header = title,
+        Content = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            Content = new NemoPage { Padding = new Thickness(28, 28, 28, 48), Child = content }
+        }
+    };
+
+    private void SetDashboardPlaceholder()
+    {
+        var stack = new StackPanel { Spacing = 4 };
+        stack.Children.Add(new TextBlock { Text = "MON ESPACE", Classes = { "eyebrow" } });
+        stack.Children.Add(new TextBlock { Text = "Bienvenue dans Nemo", Classes = { "h1" } });
+        stack.Children.Add(new TextBlock
+        {
+            Text = "Connecte ton compte pour voir ta semaine, ton planning et tes révisions.",
+            Classes = { "caption" },
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        });
+        _dashboardHost.Child = stack;
+    }
 
     internal void PrepareForShutdown() => _shutdownRequested = true;
 
@@ -357,13 +507,9 @@ internal sealed class MainWindow : Window
             _plan = plan;
             _planObtainedAt = DateTimeOffset.Now;
             RenderPlan(plan, review);
-            _dashboardHost.Child = new TextBlock
-            {
-                Text = overview is null
-                    ? "Mon espace · les chiffres ne sont pas disponibles sur ce serveur Nemo pour l'instant. Le planning et les révisions restent utilisables."
-                    : LinuxDashboardPresenter.Build(overview, DateTimeOffset.Now),
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap
-            };
+            _dashboardHost.Child = overview is null
+                ? LinuxDashboardView.Unavailable()
+                : LinuxDashboardView.Build(overview, DateTimeOffset.Now);
             if (!_sessionNotesEdited && !_sessionNotes.IsFocused && string.IsNullOrWhiteSpace(_sessionNotes.Text) && taught.Count > 0)
             {
                 var prefill = TaughtItem.Prefill(taught);
@@ -434,27 +580,87 @@ internal sealed class MainWindow : Window
     private void RenderPlan(Plan plan, ReviewSummary review)
     {
         _reviewListButtons.Clear();
-        var panel = new StackPanel { Spacing = 8 };
-        panel.Children.Add(new TextBlock { Text = "Cette semaine", FontSize = 20, FontWeight = Avalonia.Media.FontWeight.SemiBold });
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+        var panel = new StackPanel { Spacing = 10 };
+
+        panel.Children.Add(new Border
+        {
+            Classes = { "dueBanner" },
+            Child = new StackPanel
+            {
+                Spacing = 2,
+                Children =
+                {
+                    new TextBlock { Text = "À REVOIR AUJOURD'HUI", Classes = { "eyebrowInk" } },
+                    new TextBlock
+                    {
+                        Text = review.Due == 1 ? "1 notion à réviser" : $"{review.Due} notions à réviser",
+                        Classes = { "h3" }
+                    }
+                }
+            }
+        });
+
         if (plan.AllSessions.Any())
         {
             foreach (var session in plan.AllSessions)
-                panel.Children.Add(new TextBlock { Text = $"{session.StartsAt.ToLocalTime():ddd d MMM, HH:mm}  ·  {session.Minutes} min{(string.IsNullOrWhiteSpace(session.Label) ? "" : "  ·  " + session.Label)}" });
+            {
+                var startsAt = session.StartsAt.ToLocalTime();
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12 };
+                var time = new StackPanel { Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
+                time.Children.Add(new TextBlock { Text = startsAt.ToString("HH:mm"), Classes = { "monoStrong" } });
+                time.Children.Add(new TextBlock { Text = startsAt.ToString("ddd d MMM", culture), Classes = { "caption" } });
+                row.Children.Add(time);
+
+                var middle = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+                middle.Children.Add(new TextBlock
+                {
+                    Text = string.IsNullOrWhiteSpace(session.Label) ? "Séance Nemo" : session.Label,
+                    FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap
+                });
+                middle.Children.Add(new TextBlock { Text = "Séance de révision", Classes = { "caption" } });
+                Grid.SetColumn(middle, 1);
+                row.Children.Add(middle);
+
+                var minutes = new Border
+                {
+                    Classes = { "chip" },
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = $"{session.Minutes} min", Classes = { "mono" } }
+                };
+                Grid.SetColumn(minutes, 2);
+                row.Children.Add(minutes);
+
+                panel.Children.Add(new Border { Classes = { "row" }, Child = row });
+            }
         }
-        else panel.Children.Add(new TextBlock { Text = "Aucune séance planifiée." });
-        panel.Children.Add(new TextBlock { Text = $"À revoir aujourd'hui : {review.Due} notion(s)." });
+        else
+        {
+            panel.Children.Add(new TextBlock { Text = "Aucune séance planifiée cette semaine.", Classes = { "caption" } });
+        }
+
         if (review.Lists.Count > 0)
         {
-            panel.Children.Add(new TextBlock { Text = "Réviser une liste précise", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) });
+            panel.Children.Add(new TextBlock { Text = "Réviser une liste précise", Classes = { "h3" }, Margin = new Thickness(0, 6, 0, 0) });
             foreach (var list in review.Lists)
             {
-                var button = new Button { Content = $"{list.Subject} · {list.Title} ({list.Due})", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+                var content = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10 };
+                var text = new StackPanel { Spacing = 1 };
+                text.Children.Add(new TextBlock { Text = $"{list.Subject} · {list.Title}", FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                text.Children.Add(new TextBlock { Text = "Réviser maintenant", Classes = { "caption" } });
+                content.Children.Add(text);
+                var due = new TextBlock { Text = list.Due.ToString(culture), Classes = { "monoStrong" }, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(due, 1);
+                content.Children.Add(due);
+
+                var button = new Button { Content = content, Classes = { "listRow" } };
                 button.Click += async (_, _) => await StartReviewAsync(list.Id);
                 _reviewListButtons.Add(button);
                 panel.Children.Add(button);
             }
         }
-        _planHost.Child = new Border { Padding = new Thickness(16), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Avalonia.Media.Brushes.Gray, Child = panel };
+        _planHost.Child = panel;
     }
 
     private void EvaluateSchedule()
@@ -683,14 +889,7 @@ internal sealed class MainWindow : Window
         {
             _ecoleDirecteRuntime = new LinuxEcoleDirecteRuntime(_config);
             _ecoleDirectePanel = new LinuxEcoleDirectePanel(_ecoleDirecteRuntime.Service, _ecoleDirecteRuntime.EnsureSecureStorage);
-            _ecoleDirecteHost.Children.Add(new Border
-            {
-                Padding = new Thickness(16),
-                CornerRadius = new CornerRadius(8),
-                BorderThickness = new Thickness(1),
-                BorderBrush = Avalonia.Media.Brushes.Gray,
-                Child = _ecoleDirectePanel
-            });
+            _ecoleDirecteHost.Children.Add(Card(_ecoleDirectePanel));
         }
         catch (Exception ex)
         {
@@ -700,14 +899,7 @@ internal sealed class MainWindow : Window
         try
         {
             _jacobPanel = new LinuxJacobPanel(_config);
-            _jacobHost.Children.Add(new Border
-            {
-                Padding = new Thickness(16),
-                CornerRadius = new CornerRadius(8),
-                BorderThickness = new Thickness(1),
-                BorderBrush = Avalonia.Media.Brushes.Gray,
-                Child = _jacobPanel
-            });
+            _jacobHost.Children.Add(Card(_jacobPanel));
         }
         catch (Exception ex)
         {
@@ -725,7 +917,7 @@ internal sealed class MainWindow : Window
             _config = null;
             _plan = null;
             _planHost.Child = null;
-            _dashboardHost.Child = new TextBlock { Text = "Mon espace · les chiffres apparaîtront après la première synchronisation.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+            SetDashboardPlaceholder();
             _scheduleNotice.Text = "";
             _startPlannedSession.IsVisible = false;
             _offeredSession = null;
@@ -1120,4 +1312,5 @@ internal sealed class MainWindow : Window
         }};
         _settingsContent.Children.Add(new Expander { Header = "Blocage léger · rappel de concentration", Content = content, IsExpanded = false });
     }
+
 }

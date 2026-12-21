@@ -27,7 +27,6 @@ internal sealed class LinuxEcoleDirectePanel : StackPanel, IDisposable
     private void Render()
     {
         Children.Clear();
-        Children.Add(new TextBlock { Text = "ÉcoleDirecte", FontSize = 20, FontWeight = FontWeight.SemiBold });
         Children.Add(new TextBlock
         {
             Text = "Ce PC lit l'emploi du temps, les devoirs et les notes ÉcoleDirecte, puis envoie ces données au serveur Nemo. Ton identifiant et ton mot de passe restent chiffrés dans le trousseau Linux et ne sont jamais envoyés à Nemo. Réservé au compte administrateur Nemo. Nemo se présente sous son propre nom, lit au plus toutes les six heures et respecte les délais d'attente imposés après un refus. Si ÉcoleDirecte arrête l'accès ou demande une vérification, Nemo suspend la lecture et te le signale.",

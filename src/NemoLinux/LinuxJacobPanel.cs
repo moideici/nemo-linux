@@ -74,7 +74,6 @@ internal sealed class LinuxJacobPanel : StackPanel, IDisposable
         _focusTimerToggle.Click += async (_, _) => await ToggleFocusTimerAsync();
         _focusTimerReset.Click += async (_, _) => await ResetFocusTimerAsync();
         _focusTimerTicker.Tick += async (_, _) => await TickFocusTimerAsync();
-        Children.Add(new TextBlock { Text = "Jacob · devoirs", FontSize = 20, FontWeight = FontWeight.SemiBold });
         Children.Add(new TextBlock { Text = "Jacob lit les devoirs Nemo et garde ici leur avancement local. Choisis le fournisseur actif de Phiby ou un site Claude/ChatGPT. Le site s’ouvre dans une fenêtre Nemo visible; Jacob n’approuve aucune demande d’accès à ta place. Si tu es bloqué, indique-le pour ajouter une notion à revoir dans Nemo.", TextWrapping = TextWrapping.Wrap });
         _assistantChoice.Items.Add("Fournisseur actif de Phiby");
         _assistantChoice.Items.Add("Site de Claude");

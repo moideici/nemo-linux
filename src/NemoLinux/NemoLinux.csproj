@@ -16,6 +16,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets\nemo-linux.ico" />
     <EmbeddedResource Include="Assets\ReleaseNotes.json" />
+    <AvaloniaResource Include="Assets\Fonts\*.ttf" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\scripts\update-linux.sh" Link="scripts/update-linux.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

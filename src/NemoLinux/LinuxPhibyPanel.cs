@@ -240,7 +240,6 @@ internal sealed class LinuxPhibyPanel : StackPanel, IDisposable
             Content = _testPanel,
             IsExpanded = false
         };
-        Children.Add(new TextBlock { Text = "Phiby, ton compagnon de révision", FontSize = 20, FontWeight = FontWeight.SemiBold });
         Children.Add(new TextBlock
         {
             Text = "Pose une question de cours à Phiby. Tu peux choisir un document ou un dossier de cours limité à son emplacement; leur contenu sera transmis au fournisseur IA à la demande. L’écran, le presse-papiers et le dossier sont désactivés par défaut et demandent ton accord à chaque lancement. Internet, contrôle du PC et écriture restent désactivés.",

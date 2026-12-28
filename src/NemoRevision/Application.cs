@@ -92,6 +92,9 @@ public sealed class Application : Avalonia.Application, IEcran
             bureau: new Bureautique(Fenetres.Lister, Fenetres.Fermer, () => File.Exists(_dossiers.ChoixEcole)));
         _chef.ConcentrationChangee += _concentration.Relire;
         _accueil.Concentration = _concentration;
+        _jacob?.Retirer();
+        _jacob = new Jacob.Jacob(config, _dossiers, _cle, () => _chef?.Verrouille == true, Prevenir);
+        _accueil.Devoirs = _jacob.Ouvrir;
         _accueil.Chef = _chef;
         _accueil.Config = config;
         _battement.Start();
@@ -100,6 +103,8 @@ public sealed class Application : Avalonia.Application, IEcran
         await _chef.ReprendreAsync();
         await _chef.BattreAsync();
     }
+
+    private Jacob.Jacob? _jacob;
 
     private async Task<string?> RelierAsync(string serveur, string jeton)
     {
@@ -151,8 +156,11 @@ public sealed class Application : Avalonia.Application, IEcran
 
     public void Prevenir(string titre, string texte) => Bureau.Notifier(titre, texte);
 
-    public Task<LockEnd> VerrouillerAsync(Verrou verrou) =>
-        new FenetreSeance(_config!.ServerUrl, _config.Token, _dossiers, Program.Dev).VerrouillerAsync(verrou);
+    public Task<LockEnd> VerrouillerAsync(Verrou verrou)
+    {
+        _jacob?.Retirer();
+        return new FenetreSeance(_config!.ServerUrl, _config.Token, _dossiers, Program.Dev).VerrouillerAsync(verrou);
+    }
 
     public bool SeanceLibre => _libres > 0;
 

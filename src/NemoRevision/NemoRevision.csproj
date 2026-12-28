@@ -9,7 +9,7 @@
     <!-- « nemo » est le gestionnaire de fichiers de Mint. -->
     <AssemblyName>nemo-revision</AssemblyName>
     <RootNamespace>NemoRevision</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="..\..\linux\nemo-revision.png" LogicalName="NemoRevision.icone.png" />
+    <!-- La page de Jacob, copiée de nemo-pc par scripts/synchroniser-coeur.sh. -->
+    <Content Include="..\..\coeur\Jacob\**\*" Link="jacob\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

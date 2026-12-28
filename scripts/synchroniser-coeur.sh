@@ -9,4 +9,8 @@ git -C "$source_pc" diff --quiet HEAD -- src/NemoPc.Core 2>/dev/null \
 rm -rf coeur/NemoPc.Core
 cp -r "$source_pc/src/NemoPc.Core" coeur/
 rm -rf coeur/NemoPc.Core/bin coeur/NemoPc.Core/obj
+# La page de Jacob et les rendus (Markdown, maths) qu'elle emprunte à Phiby.
+rm -rf coeur/Jacob
+cp -r "$source_pc/src/NemoPc/Assets/Jacob" coeur/Jacob
+cp -r "$source_pc/src/NemoPc/Assets/Phiby/vendor" coeur/Jacob/vendor
 git -C "$source_pc" log -1 --format='%H %cI' > coeur/VERSION-SOURCE

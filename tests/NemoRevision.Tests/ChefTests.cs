@@ -3,10 +3,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using NemoPc.Core.Api;
+using NemoPc.Core.EcoleDirecte;
 using NemoPc.Core.Locking;
 using NemoPc.Core.Models;
 using NemoPc.Core.Storage;
 using NemoRevision.Seance;
+using NemoRevision.Systeme;
 using NemoRevision.Ui;
 
 namespace NemoRevision.Tests;
@@ -24,11 +26,13 @@ public sealed class ChefTests : IDisposable
     {
         public readonly List<string> Appels = [];
         public Func<string, object?> Repondre = _ => null;
+        public readonly List<string> Corps = [];
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var chemin = request.RequestUri!.AbsolutePath;
             lock (Appels) Appels.Add($"{request.Method} {chemin}");
+            if (request.Content is not null) Corps.Add(chemin + " " + request.Content.ReadAsStringAsync(ct).Result);
             return Task.FromResult(Repondre(chemin) is { } corps
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(corps, Plan.Json), Encoding.UTF8, "application/json") }
                 : new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{}") });
@@ -43,6 +47,7 @@ public sealed class ChefTests : IDisposable
         public Task<LockEnd> VerrouillerAsync(Verrou verrou) { Vu.Add("verrou " + verrou.Url); return Task.FromResult(Fin); }
         public void Ouvrir(string url, Action<string> fini) => Vu.Add("libre " + url);
         public void Rafraichir() { }
+        public bool SeanceLibre { get; set; }
     }
 
     private const string Url = "https://nemo.test/exercise/" + Exercice;
@@ -127,6 +132,157 @@ public sealed class ChefTests : IDisposable
             new LockSession(Creneau, _heure), Url, () => _heure);
         verrou.Recevoir(new MessagePage("resultPosted", Exercice), Url);
         Assert.Equal(attendu, await verrou.AvancerAsync());
+    }
+
+    private Verrou NouveauVerrou(Serveur serveur) => new(
+        new NemoApiClient(new HttpClient(serveur), new AppConfig("https://nemo.test", "nm_essai")),
+        new StateStore(Path.Combine(_dossier, "etat.json")), new LockSession(Creneau, _heure), Url, () => _heure);
+
+    [Fact]
+    public async Task Composant_web_qui_ne_demarre_pas_libere_le_PC()
+    {
+        var verrou = NouveauVerrou(new Serveur());
+        _heure += Verrou.DemarrageMax - TimeSpan.FromSeconds(1);
+        Assert.Equal(LockEnd.None, await verrou.AvancerAsync());
+        _heure += TimeSpan.FromSeconds(1);
+        Assert.Equal(LockEnd.Failed, await verrou.AvancerAsync());
+    }
+
+    [Fact]
+    public async Task Page_injoignable_on_reessaie_sans_liberer()
+    {
+        var verrou = NouveauVerrou(new Serveur());
+        verrou.ComposantPret();
+        verrou.PageChargee(false);
+        Assert.True(verrou.PageInjoignable);
+        Assert.False(verrou.DoitRecharger());
+        _heure += TimeSpan.FromMinutes(1);
+        Assert.Equal(LockEnd.None, await verrou.AvancerAsync());
+        Assert.True(verrou.DoitRecharger());
+        Assert.False(verrou.DoitRecharger());
+        verrou.PageChargee(true);
+        _heure += TimeSpan.FromMinutes(1);
+        Assert.False(verrou.DoitRecharger());
+    }
+
+    [Theory]
+    [InlineData(true, LockEnd.Completed)]
+    [InlineData(false, LockEnd.None)]
+    public async Task Faite_sur_un_autre_appareil_libere_si_confirmee(bool confirmee, LockEnd attendu)
+    {
+        var serveur = new Serveur
+        {
+            Repondre = _ => new { sessionId = "s1", done = true, confirmed = confirmee, sinceConfirmedMs = 1000, doneBy = "telephone" },
+        };
+        var verrou = NouveauVerrou(serveur);
+        verrou.ComposantPret();
+        _heure += NemoPc.Core.Api.SlotPolicy.DoneCheck;
+        Assert.Equal(attendu, await verrou.AvancerAsync());
+    }
+
+    [Fact]
+    public void La_securite_coupe_si_l_interface_se_tait_ou_si_le_verrou_dure_trop()
+    {
+        long t = 1000;
+        var coupures = 0;
+        var garde = new Garde(() => t, () => coupures++);
+        garde.Armer(TimeSpan.FromMinutes(30));
+        garde.Verifier();
+        Assert.Equal(0, coupures);
+        t += (long)Garde.Silence.TotalMilliseconds;
+        garde.Verifier();
+        Assert.Equal(1, coupures);
+        t += (long)TimeSpan.FromMinutes(31).TotalMilliseconds;
+        garde.Battre();
+        garde.Verifier();
+        Assert.Equal(2, coupures);
+        garde.Desarmer();
+        garde.Verifier();
+        Assert.Equal(2, coupures);
+    }
+
+    [Fact]
+    public async Task EcoleDirecte_est_lue_apres_le_demarrage_et_apres_une_veille_sans_insister()
+    {
+        var store = new EdAccountStore(Path.Combine(_dossier, "ed.json"), new CleLocale(Path.Combine(_dossier, "cle")));
+        store.SaveAccount(new EdAccount("eleve", "secret", null));
+        var refus = new Refus();
+        var service = new EdService(() => new EdClient(refus, "https://faux.test/v3"), store,
+            (_, _) => Task.FromResult(new EdPushResult(true)), _ => Task.FromResult(new EdPushResult(true)), () => _heure);
+        var dit = new List<string>();
+        var lecture = new LectureEcole(service, (titre, _) => dit.Add(titre), () => _heure);
+
+        await lecture.BattreAsync();
+        Assert.Equal(0, refus.Appels);
+        _heure += TimeSpan.FromSeconds(15);
+        await lecture.BattreAsync();
+        Assert.Equal(1, refus.Appels);
+        Assert.Single(dit);
+        // Un réveil une heure plus tard : la pause qui suit un refus (403) tient toujours.
+        _heure += TimeSpan.FromHours(1);
+        await lecture.BattreAsync();
+        _heure += TimeSpan.FromSeconds(15);
+        await lecture.BattreAsync();
+        Assert.Equal(1, refus.Appels);
+        Assert.Single(dit);
+    }
+
+    private sealed class Refus : HttpMessageHandler
+    {
+        public int Appels;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Appels++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("") });
+        }
+    }
+
+    private static object Demande(bool verrou) => new
+    {
+        serverTime = "2027-01-04T18:00:00Z", lockEnabled = false,
+        request = new { id = "abcdefgh1234", minutes = 20, @lock = verrou, requestedAt = "2027-01-04T18:00:00Z" },
+    };
+
+    [Theory]
+    [InlineData(false, true, "started")]
+    [InlineData(true, true, "busy")]
+    [InlineData(false, false, "Aucune")]
+    public async Task Commencer_sur_le_PC_depuis_le_site(bool occupe, bool prete, string attendu)
+    {
+        var (chef, serveur, ecran, _) = Monter(false, null);
+        ecran.SeanceLibre = occupe;
+        var base_ = serveur.Repondre;
+        serveur.Repondre = chemin => chemin switch
+        {
+            "/api/pc/sync" => Demande(verrou: true),
+            "/api/pc/ack" => new { ok = true },
+            "/api/slot/prepare" => prete ? new { ready = true, exerciseUrl = Url } : new { ready = false, exerciseUrl = "" },
+            _ => base_(chemin),
+        };
+        await chef.SynchroniserAsync("essai");
+        await chef.Demande;
+        Assert.Contains(attendu, serveur.Corps.Single(c => c.StartsWith("/api/pc/ack")));
+        // Verrou éteint sur ce PC : jamais de verrou, même demandé.
+        Assert.DoesNotContain(ecran.Vu, v => v.StartsWith("verrou"));
+        Assert.Equal(!occupe && prete, ecran.Vu.Contains("libre " + Url));
+    }
+
+    [Theory]
+    [InlineData(true, true, -1, 0, Relance.Choix.Attendre)]
+    [InlineData(true, false, -1, 0, Relance.Choix.Relancer)]
+    [InlineData(true, false, -1, Relance.Maximum, Relance.Choix.Abandonner)]
+    [InlineData(true, false, 1, 0, Relance.Choix.Abandonner)]
+    [InlineData(false, false, -1, 0, Relance.Choix.Abandonner)]
+    public void Relance_seulement_pendant_un_verrou_et_pas_sans_fin(bool notee, bool vivante, int minutesApresLaFin, int faites, Relance.Choix attendu) =>
+        Assert.Equal(attendu, Relance.Decider(notee, vivante, _heure.AddMinutes(minutesApresLaFin), _heure, faites));
+
+    [Fact]
+    public async Task Reviser_maintenant_ouvre_sans_verrou_meme_interrupteur_allume()
+    {
+        var (chef, serveur, ecran, _) = Monter(true, Pret);
+        Assert.Null(await chef.ReviserAsync());
+        Assert.Equal(["libre " + Url], ecran.Vu);
+        Assert.DoesNotContain(serveur.Appels, a => a.Contains("/api/lock/"));
     }
 
     [Fact]

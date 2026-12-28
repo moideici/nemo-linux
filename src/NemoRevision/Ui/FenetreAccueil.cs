@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using NemoPc.Core.Scheduling;
 using NemoPc.Core.Storage;
 using NemoRevision.Seance;
@@ -15,7 +16,10 @@ public sealed class FenetreAccueil : Window
 {
     private static readonly CultureInfo Francais = CultureInfo.GetCultureInfo("fr-FR");
     private readonly StackPanel _page = new() { Margin = new Thickness(24), Spacing = 10 };
-    private bool _reglages;
+    private enum Vue { Planning, Reglages, Ecole }
+    private Vue _vue;
+    private string? _reponseEcole;
+    private LectureEcole? _ecole;
 
     public FenetreAccueil()
     {
@@ -26,6 +30,35 @@ public sealed class FenetreAccueil : Window
     }
 
     public Chef? Chef { get; set; }
+
+    public LectureEcole? Ecole
+    {
+        get => _ecole;
+        set
+        {
+            if (_ecole is not null) _ecole.Service.Changed -= EcoleChangee;
+            _ecole = value;
+            if (value is not null) value.Service.Changed += EcoleChangee;
+        }
+    }
+
+    private void EcoleChangee() => Dispatcher.UIThread.Post(() =>
+    {
+        if (IsVisible && _vue == Vue.Ecole) Dessiner();
+    });
+
+    /// <summary>Redessine après un changement de planning, sans effacer une saisie en cours.</summary>
+    public void Actualiser()
+    {
+        if (IsVisible && _vue == Vue.Planning && Chef is not null) Dessiner();
+    }
+
+    private void Aller(Vue vue)
+    {
+        _vue = vue;
+        _reponseEcole = null;
+        Dessiner();
+    }
     public AppConfig? Config { get; set; }
     public bool Dev { get; set; }
     public bool Quitter { get; set; }
@@ -63,8 +96,24 @@ public sealed class FenetreAccueil : Window
     public void Dessiner()
     {
         _page.Children.Clear();
-        if (Chef is null || _reglages) DessinerReglages();
+        if (Chef is null || _vue == Vue.Reglages) DessinerReglages();
+        else if (_vue == Vue.Ecole && Ecole is not null) DessinerEcole(Ecole);
         else DessinerPlanning(Chef);
+    }
+
+    private void DessinerEcole(LectureEcole ecole)
+    {
+        PageEcole.Dessiner(_page, ecole.Service, _reponseEcole, reponse =>
+        {
+            _reponseEcole = reponse;
+            if (_vue == Vue.Ecole) Dessiner();
+        });
+        _page.Children.Add(Bouton("Retour", () =>
+        {
+            Aller(Vue.Planning);
+            // La lecture vient peut-être de rendre le planning fiable.
+            return Chef?.RelireAsync() ?? Task.CompletedTask;
+        }));
     }
 
     private void DessinerReglages()
@@ -80,10 +129,10 @@ public sealed class FenetreAccueil : Window
         _page.Children.Add(Bouton("Relier", async () =>
         {
             erreur.Text = await Relier!(serveur.Text ?? "", jeton.Text ?? "");
-            if (erreur.Text is null) { _reglages = false; Dessiner(); }
+            if (erreur.Text is null) Aller(Vue.Planning);
         }));
         _page.Children.Add(erreur);
-        if (Chef is not null) _page.Children.Add(Bouton("Retour", () => { _reglages = false; Dessiner(); return Task.CompletedTask; }));
+        if (Chef is not null) _page.Children.Add(Bouton("Retour", () => { Aller(Vue.Planning); return Task.CompletedTask; }));
     }
 
     private void DessinerPlanning(Chef chef)
@@ -100,6 +149,10 @@ public sealed class FenetreAccueil : Window
         if (chef.Proposition is { } proposee && proposee.EndsAt > DateTimeOffset.Now)
             _page.Children.Add(Bouton("Commencer la séance", () => chef.CommencerAsync(proposee)));
 
+        var info = Texte("");
+        _page.Children.Add(Bouton("Réviser maintenant (sans blocage)", async () => info.Text = await chef.ReviserAsync()));
+        _page.Children.Add(info);
+
         var verrou = new CheckBox { Content = "Bloquer le PC pendant mes séances", IsChecked = chef.Options.LockEnabled };
         var erreur = Texte("");
         verrou.Click += async (_, _) =>
@@ -113,6 +166,16 @@ public sealed class FenetreAccueil : Window
         demarrage.Click += (_, _) => Bureau.Demarrage = demarrage.IsChecked == true;
         _page.Children.Add(demarrage);
 
+        _page.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 8,
+            Children =
+            {
+                Bouton("Actualiser", chef.RelireAsync),
+                Bouton("EcoleDirecte", () => { Aller(Vue.Ecole); return Task.CompletedTask; }),
+                Bouton("Réglages", () => { Aller(Vue.Reglages); return Task.CompletedTask; }),
+            },
+        });
         foreach (var jour in chef.Planning?.Days.Where(d => d.Sessions.Count > 0).Take(7) ?? [])
         {
             var date = DateOnly.TryParse(jour.Date, CultureInfo.InvariantCulture, out var d) ? d.ToString("dddd d MMMM", Francais) : jour.Date;
@@ -120,14 +183,5 @@ public sealed class FenetreAccueil : Window
             foreach (var s in jour.Sessions.Select(SessionDuration.Bounded))
                 _page.Children.Add(Texte($"    {s.StartsAt.ToLocalTime():HH:mm} – {s.EndsAt.ToLocalTime():HH:mm}{(s.Label is { Length: > 0 } nom ? $" · {nom}" : "")}"));
         }
-        _page.Children.Add(new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 8,
-            Children =
-            {
-                Bouton("Actualiser", chef.RelireAsync),
-                Bouton("Réglages", () => { _reglages = true; Dessiner(); return Task.CompletedTask; }),
-            },
-        });
     }
 }

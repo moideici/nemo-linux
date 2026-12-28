@@ -10,6 +10,10 @@ This repository starts the Linux port as a separate desktop application. The Win
 
 The first functional milestone is a user-level study session: launch Nemo, connect to the Nemo service, show the schedule, and start a review session. The initial milestone does not promise to lock the entire desktop or prevent a user from bypassing the application.
 
+A first spike is in [essai-avalonia](essai-avalonia/README.md) (in French): an exercise page in a
+locked full screen on X11. The current target is Linux Mint 27 Xfce, ahead of Omarchy. Session
+generation through the Claude or ChatGPT websites will not be ported: a Claude routine does it.
+
 ## Direction
 
 - Keep business rules and network contracts in shared, platform-neutral .NET code where practical.

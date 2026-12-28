@@ -77,8 +77,8 @@ et l'écran sont rendus.
 ### Limites
 
 - Le blocage gêne la distraction, il n'est pas inviolable : une console (Ctrl+Alt+F1), la
-  déconnexion ou l'arrêt du processus le contournent. La séance reprend au lancement suivant, dans
-  le même créneau.
+  déconnexion le contournent. Une application tuée pendant un verrou est relancée (trois fois au
+  plus) et la séance reprend dans le même créneau.
 - Session **X11** (Xfce de Mint). Wayland n'est pas pris en charge.
 - Le jeton est chiffré avec une clé rangée à côté, lisible du seul compte : cela ne protège pas
   d'un programme lancé par ce compte.

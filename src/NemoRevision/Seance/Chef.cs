@@ -376,20 +376,8 @@ public sealed class Chef
             var session = RemoteStartPolicy.BuildSession(demande, _now());
             if (decision.Kind == RemoteStartKind.StartLocked)
                 await CommencerAsync(session, demandee: true, lancee: () => _ = Accuser(RemoteAck.Started));
-            else
-            {
-                _occupe = true;
-                try
-                {
-                    var url = (await ChercherAsync(session, null)).Url ?? await DemanderAsync(session.Id);
-                    if (url is not null)
-                    {
-                        Libre(session, url, "demandée sans verrou");
-                        await Accuser(RemoteAck.Started);
-                    }
-                }
-                finally { _occupe = false; }
-            }
+            else if (await OuvrirLibreAsync(session, "demandée sans verrou"))
+                await Accuser(RemoteAck.Started);
             if (!repondu) await Accuser(RemoteAck.Refused, RemoteAck.Error, "Aucune séance prête.");
         }
         catch (Exception ex)
@@ -397,6 +385,32 @@ public sealed class Chef
             Journal.Ecrire("Demande du site : " + ex);
             if (!repondu) await Accuser(RemoteAck.Refused, RemoteAck.Error, "Le démarrage a échoué.");
         }
+    }
+
+    private async Task<bool> OuvrirLibreAsync(PlanSession session, string pourquoi)
+    {
+        _occupe = true;
+        try
+        {
+            var url = (await ChercherAsync(session, null)).Url ?? await DemanderAsync(session.Id);
+            if (url is null) return false;
+            Libre(session, url, pourquoi);
+            return true;
+        }
+        finally { _occupe = false; }
+    }
+
+    /// <summary>« Réviser maintenant » : sans blocage, avec une séance que le serveur a déjà. Rend la phrase à montrer.</summary>
+    public async Task<string?> ReviserAsync()
+    {
+        if (_occupe || Verrouille) return "Une séance est déjà en cours.";
+        var session = RemoteStartPolicy.BuildSession(
+            new RemoteStartRequest { Id = Guid.NewGuid().ToString("N"), Minutes = SessionDuration.MaxMinutes }, _now());
+        try
+        {
+            return await OuvrirLibreAsync(session, "révision libre") ? null : "Aucune séance prête pour l'instant.";
+        }
+        catch (NemoApiException ex) { return UserMessage.From(ex); }
     }
 
     private async Task AccuserAsync(string id, string etat, string? raison, string? detail)

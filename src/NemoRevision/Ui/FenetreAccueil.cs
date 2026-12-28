@@ -149,6 +149,10 @@ public sealed class FenetreAccueil : Window
         if (chef.Proposition is { } proposee && proposee.EndsAt > DateTimeOffset.Now)
             _page.Children.Add(Bouton("Commencer la séance", () => chef.CommencerAsync(proposee)));
 
+        var info = Texte("");
+        _page.Children.Add(Bouton("Réviser maintenant (sans blocage)", async () => info.Text = await chef.ReviserAsync()));
+        _page.Children.Add(info);
+
         var verrou = new CheckBox { Content = "Bloquer le PC pendant mes séances", IsChecked = chef.Options.LockEnabled };
         var erreur = Texte("");
         verrou.Click += async (_, _) =>

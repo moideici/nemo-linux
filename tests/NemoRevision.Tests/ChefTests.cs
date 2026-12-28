@@ -267,6 +267,24 @@ public sealed class ChefTests : IDisposable
         Assert.Equal(!occupe && prete, ecran.Vu.Contains("libre " + Url));
     }
 
+    [Theory]
+    [InlineData(true, true, -1, 0, Relance.Choix.Attendre)]
+    [InlineData(true, false, -1, 0, Relance.Choix.Relancer)]
+    [InlineData(true, false, -1, Relance.Maximum, Relance.Choix.Abandonner)]
+    [InlineData(true, false, 1, 0, Relance.Choix.Abandonner)]
+    [InlineData(false, false, -1, 0, Relance.Choix.Abandonner)]
+    public void Relance_seulement_pendant_un_verrou_et_pas_sans_fin(bool notee, bool vivante, int minutesApresLaFin, int faites, Relance.Choix attendu) =>
+        Assert.Equal(attendu, Relance.Decider(notee, vivante, _heure.AddMinutes(minutesApresLaFin), _heure, faites));
+
+    [Fact]
+    public async Task Reviser_maintenant_ouvre_sans_verrou_meme_interrupteur_allume()
+    {
+        var (chef, serveur, ecran, _) = Monter(true, Pret);
+        Assert.Null(await chef.ReviserAsync());
+        Assert.Equal(["libre " + Url], ecran.Vu);
+        Assert.DoesNotContain(serveur.Appels, a => a.Contains("/api/lock/"));
+    }
+
     [Fact]
     public async Task Une_fin_annoncee_pour_un_autre_exercice_est_ignoree()
     {

@@ -1,4 +1,5 @@
 using Avalonia;
+using NemoRevision.Systeme;
 
 namespace NemoRevision;
 
@@ -18,6 +19,13 @@ public static class Program
         Dev = args.Contains("--dev");
         Dossiers = new Dossiers();
         Journal.Ouvrir(Dossiers.Journal);
+
+        // Le processus de garde : ni interface ni verrou d'instance.
+        if (args is ["--relance", var pid, ..] && int.TryParse(pid, out var parent))
+        {
+            new Relance(Dossiers.Relance).Veiller(parent, Dev);
+            return 0;
+        }
 
         // Une seule instance : deux chefs d'orchestre se disputeraient le verrou.
         FileStream unique;

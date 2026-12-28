@@ -28,12 +28,14 @@ public sealed class FenetreSeance : Window
     private nint _display;
     private Action<string>? _finiLibre;
     private readonly Garde _garde = new();
+    private readonly Relance _relance;
     private bool _annulee;
     private string? _message;
 
     public FenetreSeance(string? serveur, string? jeton, Dossiers dossiers, bool dev)
     {
         (_serveur, _jeton, _dev) = (serveur, jeton, dev);
+        _relance = new Relance(dossiers.Relance);
         Title = "Nemo";
         Width = 1100;
         Height = 800;
@@ -123,6 +125,7 @@ public sealed class FenetreSeance : Window
         Show();
         _timer.Start();
         _garde.Armer(verrou.Session.EndsAt - DateTimeOffset.Now);
+        _relance.Demarrer(verrou.Session.EndsAt, _dev);
         return _fin.Task;
     }
 
@@ -181,6 +184,7 @@ public sealed class FenetreSeance : Window
             {
                 _timer.Stop();
                 _garde.Desarmer();
+                _relance.Annuler();
                 // La page attendait la libération : on la lui annonce.
                 _ = _web.InvokeScript(PageLockContract.UpdateScript(_verrou.Session.EndsAt, DateTimeOffset.Now));
                 Liberer();

@@ -107,13 +107,42 @@ public sealed class FenetreSeance : Window
         _web.Source = _origine;
     }
 
-    public void Libre(string url, Action<string> fini)
+    /// <summary>Séance libre : à échéance la fenêtre se ferme, sauf si la séance est finie.</summary>
+    public void Libre(string url, int minutes, Action<string> fini)
     {
-        _finiLibre = fini;
-        _libelle.Text = "Séance sans verrou";
+        var finie = false;
+        _finiLibre = exercice => { finie = true; fini(exercice); };
+        var echeance = new DispatcherTimer { Interval = TimeSpan.FromMinutes(Math.Clamp(minutes, 1, 30)) };
+        echeance.Tick += (_, _) =>
+        {
+            echeance.Stop();
+            if (!finie) Close();
+        };
+        Closed += (_, _) => echeance.Stop();
+        echeance.Start();
+        _libelle.Text = $"Séance sans verrou · jusqu'à {DateTime.Now.AddMinutes(minutes):HH:mm}";
         WindowState = WindowState.Maximized;
         Afficher(url);
         Show();
+    }
+
+    /// <summary>Charge la page hors de l'écran : le « service worker » du site la garde pour le hors ligne.</summary>
+    public async Task<bool> PrechargerAsync(string url)
+    {
+        var charge = new TaskCompletionSource<bool>();
+        _web.NavigationCompleted += async (_, e) => charge.TrySetResult(e.IsSuccess && await PageDuServeurAsync());
+        ShowActivated = false;
+        ShowInTaskbar = false;
+        WindowDecorations = WindowDecorations.None;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Position = new PixelPoint(-4000, -4000);
+        Afficher(url);
+        Show();
+        var ok = await Task.WhenAny(charge.Task, Task.Delay(TimeSpan.FromSeconds(30))) == charge.Task && charge.Task.Result;
+        // Le temps de ranger les ressources avant de fermer.
+        if (ok) await Task.Delay(TimeSpan.FromSeconds(10));
+        Close();
+        return ok;
     }
 
     public Task<LockEnd> VerrouillerAsync(Verrou verrou)

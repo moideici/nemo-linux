@@ -77,7 +77,21 @@ tout seul après 10 minutes sans nouvelles de l'application, à l'arrêt du serv
 désinstallation (`sudo apt remove nemo-revision-blocage`). Pause d'urgence : 5 minutes, comptée avec
 les sorties d'urgence. Un Firefox qui a déjà un fichier de stratégies n'est pas modifié.
 
-Pas repris de Windows : le mode « école » (fermer les applications) et les limites de temps par jour.
+**Limites de temps** par jour (réglées sur le site) : une application épuisée est fermée, un site épuisé
+est bloqué. **Mode école** (case à cocher sur ce PC) : pendant les créneaux « école », les applications
+hors liste sont fermées, comme avec la croix — celles qui demandent à enregistrer restent ouvertes.
+Le bureau Xfce, l'accessibilité et Nemo ne sont jamais fermés.
+
+### Autour des séances
+
+- **Réserve hors ligne** : une séance de 20 minutes est gardée d'avance (demandée au serveur sans IA).
+- **Jacob** (devoirs) : la page et le moteur de Windows. Pour l'aide par IA, colle une **clé d'API
+  Claude ou Gemini** (bouton « Connecter une IA ») ; elle reste chiffrée sur ce PC et l'usage est
+  facturé par le fournisseur. Pas repris : passer par les sites de Claude ou ChatGPT, lire l'écran,
+  le presse-papiers ou un dossier, modifier des fichiers, se coller au bord de l'écran.
+- **Calculatrice**.
+
+Pas repris de Windows : Phiby (l'assistant qui agit sur le PC), les thèmes et la mise à jour en un clic.
 
 ### Ce qui libère le PC
 
@@ -99,7 +113,8 @@ et l'écran sont rendus.
 - Session **X11** (Xfce de Mint). Wayland n'est pas pris en charge.
 - Le jeton est chiffré avec une clé rangée à côté, lisible du seul compte : cela ne protège pas
   d'un programme lancé par ce compte.
-- Pas encore là : Phiby, Jacob, les fiches, les réglages de la version Windows.
+- Pas encore là : Phiby, les fiches, les réglages détaillés de la version Windows.
+- Jacob n'a pas été essayé avec une vraie clé d'IA, ni avec un vrai compte EcoleDirecte.
 - Pas encore essayé sur un vrai Mint 27, avec deux écrans, ni après une mise en veille.
 
 ### Développer

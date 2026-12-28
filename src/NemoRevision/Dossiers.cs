@@ -27,6 +27,7 @@ public sealed class Dossiers
     public string Planning => Path.Combine(Racine, "plan.json");
     public string Ecole => Path.Combine(Racine, "ecoledirecte.json");
     public string Relance => Path.Combine(Racine, "relance");
+    public string ChoixEcole => Path.Combine(Racine, "mode-ecole");
     public string Cle => Path.Combine(Racine, "cle");
     public string Journal => Path.Combine(Racine, "journal.log");
     public string Web => Path.Combine(Racine, "web");

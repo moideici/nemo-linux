@@ -31,6 +31,8 @@ public sealed class FenetreAccueil : Window
 
     public Chef? Chef { get; set; }
     public Concentration? Concentration { get; set; }
+    public Action? Devoirs { get; set; }
+    public string ChoixEcole { get; set; } = "";
 
     public LectureEcole? Ecole
     {
@@ -181,6 +183,13 @@ public sealed class FenetreAccueil : Window
         var demarrage = new CheckBox { Content = "Démarrer Nemo avec la session", IsChecked = Bureau.Demarrage };
         demarrage.Click += (_, _) => Bureau.Demarrage = demarrage.IsChecked == true;
         _page.Children.Add(demarrage);
+        var ecole = new CheckBox { Content = "Mode école : fermer les applications hors liste", IsChecked = File.Exists(ChoixEcole) };
+        ecole.Click += (_, _) =>
+        {
+            if (ecole.IsChecked == true) File.WriteAllText(ChoixEcole, "");
+            else File.Delete(ChoixEcole);
+        };
+        _page.Children.Add(ecole);
 
         _page.Children.Add(new StackPanel
         {
@@ -190,6 +199,15 @@ public sealed class FenetreAccueil : Window
                 Bouton("Actualiser", chef.RelireAsync),
                 Bouton("EcoleDirecte", () => { Aller(Vue.Ecole); return Task.CompletedTask; }),
                 Bouton("Réglages", () => { Aller(Vue.Reglages); return Task.CompletedTask; }),
+            },
+        });
+        _page.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 8,
+            Children =
+            {
+                Bouton("Devoirs · Jacob", () => { Devoirs?.Invoke(); return Task.CompletedTask; }),
+                Bouton("Calculatrice", () => { new FenetreCalculatrice().Show(); return Task.CompletedTask; }),
             },
         });
         foreach (var jour in chef.Planning?.Days.Where(d => d.Sessions.Count > 0).Take(7) ?? [])

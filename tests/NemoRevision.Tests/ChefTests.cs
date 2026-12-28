@@ -26,11 +26,13 @@ public sealed class ChefTests : IDisposable
     {
         public readonly List<string> Appels = [];
         public Func<string, object?> Repondre = _ => null;
+        public readonly List<string> Corps = [];
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var chemin = request.RequestUri!.AbsolutePath;
             lock (Appels) Appels.Add($"{request.Method} {chemin}");
+            if (request.Content is not null) Corps.Add(chemin + " " + request.Content.ReadAsStringAsync(ct).Result);
             return Task.FromResult(Repondre(chemin) is { } corps
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(corps, Plan.Json), Encoding.UTF8, "application/json") }
                 : new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{}") });
@@ -45,6 +47,7 @@ public sealed class ChefTests : IDisposable
         public Task<LockEnd> VerrouillerAsync(Verrou verrou) { Vu.Add("verrou " + verrou.Url); return Task.FromResult(Fin); }
         public void Ouvrir(string url, Action<string> fini) => Vu.Add("libre " + url);
         public void Rafraichir() { }
+        public bool SeanceLibre { get; set; }
     }
 
     private const string Url = "https://nemo.test/exercise/" + Exercice;
@@ -232,6 +235,36 @@ public sealed class ChefTests : IDisposable
             Appels++;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("") });
         }
+    }
+
+    private static object Demande(bool verrou) => new
+    {
+        serverTime = "2027-01-04T18:00:00Z", lockEnabled = false,
+        request = new { id = "abcdefgh1234", minutes = 20, @lock = verrou, requestedAt = "2027-01-04T18:00:00Z" },
+    };
+
+    [Theory]
+    [InlineData(false, true, "started")]
+    [InlineData(true, true, "busy")]
+    [InlineData(false, false, "Aucune")]
+    public async Task Commencer_sur_le_PC_depuis_le_site(bool occupe, bool prete, string attendu)
+    {
+        var (chef, serveur, ecran, _) = Monter(false, null);
+        ecran.SeanceLibre = occupe;
+        var base_ = serveur.Repondre;
+        serveur.Repondre = chemin => chemin switch
+        {
+            "/api/pc/sync" => Demande(verrou: true),
+            "/api/pc/ack" => new { ok = true },
+            "/api/slot/prepare" => prete ? new { ready = true, exerciseUrl = Url } : new { ready = false, exerciseUrl = "" },
+            _ => base_(chemin),
+        };
+        await chef.SynchroniserAsync("essai");
+        await chef.Demande;
+        Assert.Contains(attendu, serveur.Corps.Single(c => c.StartsWith("/api/pc/ack")));
+        // Verrou éteint sur ce PC : jamais de verrou, même demandé.
+        Assert.DoesNotContain(ecran.Vu, v => v.StartsWith("verrou"));
+        Assert.Equal(!occupe && prete, ecran.Vu.Contains("libre " + Url));
     }
 
     [Fact]

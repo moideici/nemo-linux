@@ -1,6 +1,7 @@
 using NemoPc.Core.Api;
 using NemoPc.Core.Locking;
 using NemoPc.Core.Models;
+using NemoPc.Core.Remote;
 using NemoPc.Core.Scheduling;
 using NemoPc.Core.Storage;
 
@@ -15,6 +16,8 @@ public interface IEcran
     /// <summary>Montre la page sans verrou ; <paramref name="fini"/> reçoit l'exercice que la page dit terminé.</summary>
     void Ouvrir(string url, Action<string> fini);
     void Rafraichir();
+    /// <summary>Une fenêtre de séance sans verrou est encore ouverte.</summary>
+    bool SeanceLibre { get; }
 }
 
 /// <summary>
@@ -38,6 +41,9 @@ public sealed class Chef
     private DateTimeOffset _planDemande;
     private (PlanSession Session, DateTimeOffset? Preavis, string? Url)? _attente;
     private bool _occupe;
+    private readonly ConfigRevisions _revisions = new();
+    private DateTimeOffset _synchro;
+    private bool _enSynchro, _synchroEnPanne;
 
     public Chef(NemoApiClient api, AppConfig config, StateStore etat, PlanCache cache, IEcran ecran, Func<DateTimeOffset>? now = null)
     {
@@ -219,7 +225,8 @@ public sealed class Chef
     }
 
     /// <summary>Ouvre la séance du créneau : sous verrou si tout le permet, sinon sans, sans clic de plus.</summary>
-    public async Task CommencerAsync(PlanSession session, string? reprise = null)
+    /// <param name="demandee">Demandée depuis le site : elle ignore la pause, jamais le choix « bloquer ».</param>
+    public async Task CommencerAsync(PlanSession session, string? reprise = null, bool demandee = false, Action? lancee = null)
     {
         if (_occupe) return;
         _occupe = true;
@@ -230,12 +237,15 @@ public sealed class Chef
             var trouve = await ChercherAsync(session, reprise);
             if (trouve.Faite) { Traiter(session); return; }
             var url = trouve.Url;
-            if (!Options.CanLock(_now()))
+            if (demandee) url ??= await DemanderAsync(session.Id);
+            if (demandee ? !_etat.SessionLockOptIn : !Options.CanLock(_now()))
             {
                 if (url is null) { _ecran.Prevenir("Nemo", "Ta séance n'est pas encore prête."); return; }
                 Libre(session, url, "verrou éteint");
+                lancee?.Invoke();
                 return;
             }
+            if (demandee && url is null) { _ecran.Prevenir("Nemo", "Ta séance n'est pas encore prête."); return; }
             if (url is not null && SessionStatusPolicy.ExerciseIdOf(url) is { } id
                 && (await SessionStatuses.GetAsync(_api, id))?.Confirmed == true
                 && Slots.ConfirmedDone(await Slots.DoneAsync(_api, session.Id, _etat.DeviceId, id)))
@@ -244,7 +254,7 @@ public sealed class Chef
                 _etat.ClearResumable();
                 return;
             }
-            if (LockGate.AtSlot(url is not null, session.EndsAt - _now()) != GateStep.Lock)
+            if (!demandee && LockGate.AtSlot(url is not null, session.EndsAt - _now()) != GateStep.Lock)
             {
                 if (LockGate.AtSlot(false, session.EndsAt - _now()) == GateStep.GiveUp) Traiter(session);
                 else if (_attente?.Session.Id != session.Id)
@@ -256,16 +266,18 @@ public sealed class Chef
             }
 
             var verrou = new LockSession(session, _now());
-            var reponse = await LockLease.AcquireAsync(_api, session.Id, _etat.DeviceId, verrou.EndsAt);
+            var reponse = await LockLease.AcquireAsync(_api, session.Id, _etat.DeviceId, verrou.EndsAt, manual: demandee);
             bail = reponse.Acquired;
             if (!reponse.ShouldLock || !verrou.ApplyLease(reponse.Until, _now()))
             {
                 Libre(session, url!, reponse.DeniedMessage);
+                lancee?.Invoke();
                 return;
             }
             if (!await LockHeartbeat.SendAsync(_api, session.Id, _etat.DeviceId))
             {
                 Libre(session, url!, "signe de vie refusé");
+                lancee?.Invoke();
                 return;
             }
 
@@ -275,6 +287,7 @@ public sealed class Chef
             var battements = Battements(session.Id, arret.Token, () => perdu = true);
             var porte = new Verrou(_api, _etat, verrou, url!, _now, () => !perdu, reprise is not null);
             Verrouille = true;
+            lancee?.Invoke();
             LockEnd fin;
             try { fin = await _ecran.VerrouillerAsync(porte); }
             finally
@@ -299,6 +312,97 @@ public sealed class Chef
             _occupe = false;
             _ecran.Rafraichir();
         }
+    }
+
+    private PcState Etat() => RemoteStartPolicy.StateOf(Verrouille, _occupe, _ecran.SeanceLibre);
+
+    /// <summary>
+    /// « Ce PC est là » (le site l'affiche), l'interrupteur et la pause appliqués tout de suite, le
+    /// planning relu quand il change, et la demande « Commencer sur le PC ». Silencieux en cas de panne.
+    /// </summary>
+    public async Task SynchroniserAsync(string version)
+    {
+        var cadence = SyncSchedule.Next(_now(), Verrouille || _occupe || _ecran.SeanceLibre, Planning?.AllSessions ?? []);
+        if (_enSynchro || _now() - _synchro < cadence - TimeSpan.FromSeconds(1)) return;
+        _enSynchro = true;
+        _synchro = _now();
+        try
+        {
+            var reponse = await _api.SyncAsync(Etat().ToWire(), version, _etat.DeviceId);
+            _synchroEnPanne = false;
+            if (LockSwitch.Differs(Options, _etat.SessionLockOptIn, reponse.LockEnabled, reponse.PausedUntil))
+            {
+                Options = LockSwitch.Follow(Options, reponse.LockEnabled, reponse.PausedUntil);
+                _etat.SetSessionLockOptIn(reponse.LockEnabled);
+                _etat.SaveLockPrefs(new LockPrefs(reponse.LockEnabled, reponse.PausedUntil));
+                _ecran.Rafraichir();
+            }
+            // Pas attendue : un verrou demandé dure des minutes, la présence doit continuer.
+            if (reponse.Request is { } demande) Demande = RepondreAsync(demande);
+            if (_revisions.Observe(reponse.PlanRev, reponse.FocusRev).PlanChanged) await RelireAsync();
+        }
+        catch (NemoApiException ex)
+        {
+            if (!_synchroEnPanne) Journal.Ecrire("Synchronisation impossible : " + ex.Message);
+            _synchroEnPanne = true;
+        }
+        finally { _enSynchro = false; }
+    }
+
+    /// <summary>La demande du site en cours de traitement (les essais l'attendent).</summary>
+    public Task Demande { get; private set; } = Task.CompletedTask;
+
+    /// <summary>La séance que le serveur sait fournir tout de suite, sinon null.</summary>
+    private async Task<string?> DemanderAsync(string sessionId) =>
+        await Slots.PrepareAsync(_api, sessionId) is { Ready: true, ExerciseUrl: { Length: > 0 } url } ? url : null;
+
+    private async Task RepondreAsync(RemoteStartRequest demande)
+    {
+        var repondu = false;
+        Task Accuser(string etat, string? raison = null, string? detail = null)
+        {
+            repondu = true;
+            return AccuserAsync(demande.Id, etat, raison, detail);
+        }
+        try
+        {
+            var decision = RemoteStartPolicy.Decide(Etat(), demande, _etat.SessionLockOptIn);
+            Journal.Ecrire($"Demande du site : {demande.Minutes} min, {(demande.Lock ? "avec" : "sans")} verrou → {decision.Kind}.");
+            if (decision.Kind == RemoteStartKind.Refuse)
+            {
+                await Accuser(RemoteAck.Refused, decision.Reason);
+                return;
+            }
+            var session = RemoteStartPolicy.BuildSession(demande, _now());
+            if (decision.Kind == RemoteStartKind.StartLocked)
+                await CommencerAsync(session, demandee: true, lancee: () => _ = Accuser(RemoteAck.Started));
+            else
+            {
+                _occupe = true;
+                try
+                {
+                    var url = (await ChercherAsync(session, null)).Url ?? await DemanderAsync(session.Id);
+                    if (url is not null)
+                    {
+                        Libre(session, url, "demandée sans verrou");
+                        await Accuser(RemoteAck.Started);
+                    }
+                }
+                finally { _occupe = false; }
+            }
+            if (!repondu) await Accuser(RemoteAck.Refused, RemoteAck.Error, "Aucune séance prête.");
+        }
+        catch (Exception ex)
+        {
+            Journal.Ecrire("Demande du site : " + ex);
+            if (!repondu) await Accuser(RemoteAck.Refused, RemoteAck.Error, "Le démarrage a échoué.");
+        }
+    }
+
+    private async Task AccuserAsync(string id, string etat, string? raison, string? detail)
+    {
+        try { await _api.AckAsync(id, etat, raison, detail); }
+        catch (NemoApiException ex) { Journal.Ecrire("Accusé non reçu : " + ex.Message); }
     }
 
     private async Task Battements(string sessionId, CancellationToken arret, Action perdu)

@@ -16,10 +16,7 @@ public sealed class FenetreSeance : Window
 {
     private readonly NativeWebView _web = new();
     private readonly TextBlock _libelle = new() { Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _urgence = new()
-    {
-        Content = "Sortie d'urgence (5 min)", IsVisible = false, Background = Brushes.White, Foreground = Brushes.Black,
-    };
+    private readonly Button _urgence = new() { Content = "Sortie d'urgence (5 min)", IsVisible = false };
     private readonly List<Window> _caches = [];
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly TaskCompletionSource<LockEnd> _fin = new();
@@ -45,8 +42,10 @@ public sealed class FenetreSeance : Window
         bar.Children.Add(_urgence);
         bar.Children.Add(_libelle);
         var fond = new Border { Background = Brushes.Black, Child = bar };
-        DockPanel.SetDock(fond, Dock.Top);
-        Content = new DockPanel { Children = { fond, _web } };
+        // Barre noire : thème sombre, sinon le bouton devient noir sur noir au survol.
+        var haut = new ThemeVariantScope { RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark, Child = fond };
+        DockPanel.SetDock(haut, Dock.Top);
+        Content = new DockPanel { Children = { haut, _web } };
 
         _web.EnvironmentRequested += (_, e) =>
         {
@@ -110,6 +109,7 @@ public sealed class FenetreSeance : Window
     {
         _finiLibre = fini;
         _libelle.Text = "Séance sans verrou";
+        WindowState = WindowState.Maximized;
         Afficher(url);
         Show();
     }

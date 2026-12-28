@@ -56,6 +56,12 @@ lecture, le planning devient « non fiable » et rien ne se verrouille tout seul
 sur le PC, jamais envoyés au serveur ; question de sécurité posée à toi, un seul essai ; pause de
 12 h si EcoleDirecte refuse. Essayé avec un faux service seulement, **jamais avec un vrai compte**.
 
+### Depuis le site
+
+Le site voit ce PC (« connecté »), l'interrupteur et la pause s'appliquent en quelques secondes, et
+« Commencer sur le PC » ouvre la séance, avec ou sans blocage. Il faut qu'une séance soit prête côté
+serveur (la routine l'écrit) : ce PC n'en génère aucune.
+
 ### Ce qui libère le PC
 
 - la fin de la séance **confirmée par le serveur** ;
@@ -76,8 +82,7 @@ et l'écran sont rendus.
 - Session **X11** (Xfce de Mint). Wayland n'est pas pris en charge.
 - Le jeton est chiffré avec une clé rangée à côté, lisible du seul compte : cela ne protège pas
   d'un programme lancé par ce compte.
-- Pas encore là : Phiby, Jacob, les fiches, le démarrage demandé depuis le site, les réglages de la
-  version Windows.
+- Pas encore là : Phiby, Jacob, les fiches, les réglages de la version Windows.
 - Pas encore essayé sur un vrai Mint 27, avec deux écrans, ni après une mise en veille.
 
 ### Développer

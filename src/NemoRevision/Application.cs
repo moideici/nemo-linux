@@ -22,6 +22,8 @@ public sealed class Application : Avalonia.Application, IEcran
     private FenetreAccueil _accueil = null!;
     private CleLocale _cle = null!;
     private StateStore _etat = null!;
+    private readonly DispatcherTimer _synchro = new() { Interval = TimeSpan.FromSeconds(10) };
+    private int _libres;
     private Chef? _chef;
     private AppConfig? _config;
     private LectureEcole? _ecole;
@@ -46,6 +48,8 @@ public sealed class Application : Avalonia.Application, IEcran
         _battement.Tick += async (_, _) => await Garde(() => _chef?.BattreAsync() ?? Task.CompletedTask);
         // À part : un verrou occupe le chef jusqu'à 30 minutes, la lecture continue.
         _battement.Tick += async (_, _) => await Garde(() => _ecole?.BattreAsync() ?? Task.CompletedTask);
+        var version = typeof(Application).Assembly.GetName().Version!.ToString(3) + "-linux";
+        _synchro.Tick += async (_, _) => await Garde(() => _chef?.SynchroniserAsync(version) ?? Task.CompletedTask);
         Dispatcher.UIThread.Post(async () => await Garde(DemarrerAsync));
         base.OnFrameworkInitializationCompleted();
     }
@@ -80,6 +84,7 @@ public sealed class Application : Avalonia.Application, IEcran
         _accueil.Chef = _chef;
         _accueil.Config = config;
         _battement.Start();
+        _synchro.Start();
         await _chef.RelireAsync();
         await _chef.ReprendreAsync();
         await _chef.BattreAsync();
@@ -129,8 +134,15 @@ public sealed class Application : Avalonia.Application, IEcran
     public Task<LockEnd> VerrouillerAsync(Verrou verrou) =>
         new FenetreSeance(_config!.ServerUrl, _config.Token, _dossiers, Program.Dev).VerrouillerAsync(verrou);
 
-    public void Ouvrir(string url, Action<string> fini) =>
-        new FenetreSeance(_config!.ServerUrl, _config.Token, _dossiers, Program.Dev).Libre(url, fini);
+    public bool SeanceLibre => _libres > 0;
+
+    public void Ouvrir(string url, Action<string> fini)
+    {
+        var fenetre = new FenetreSeance(_config!.ServerUrl, _config.Token, _dossiers, Program.Dev);
+        _libres++;
+        fenetre.Closed += (_, _) => _libres--;
+        fenetre.Libre(url, fini);
+    }
 
     public void Rafraichir() => _accueil.Actualiser();
 }

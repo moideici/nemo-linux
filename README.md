@@ -53,6 +53,12 @@ Le blocage est **le réglage du profil**, le même que sur le site et le télép
 - la fin de la séance **confirmée par le serveur** ;
 - l'heure de fin du créneau (30 minutes au plus) ;
 - la sortie d'urgence : 5 minutes, deux fois par jour.
+- la même séance **faite sur un autre appareil** et confirmée par le serveur (vu en 30 s) ;
+- un composant web qui ne démarre pas en 20 secondes (il n'y aurait rien à montrer).
+
+Une page **injoignable** ne libère pas : elle est redemandée jusqu'au retour du réseau. Et si
+l'application se fige, ou si un verrou dépasse son heure, un fil indépendant l'arrête : le clavier
+et l'écran sont rendus.
 
 ### Limites
 

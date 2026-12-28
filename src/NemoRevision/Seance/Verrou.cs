@@ -25,6 +25,16 @@ public sealed class Verrou
     private string? _aConfirmer;
     private int _attentes;
 
+    /// <summary>Délai laissé au composant web pour démarrer : au-delà, il n'y a rien à montrer.</summary>
+    public static readonly TimeSpan DemarrageMax = TimeSpan.FromSeconds(20);
+    /// <summary>Un chargement qui ne répond ni oui ni non est relancé après ce délai.</summary>
+    public static readonly TimeSpan ChargementMax = TimeSpan.FromSeconds(30);
+    private bool _composant;
+    private bool _pageChargee;
+    private int _echecs;
+    private DateTimeOffset? _rechargerA;
+    private DateTimeOffset _regarderAilleurs;
+
     public Verrou(NemoApiClient api, StateStore etat, LockSession session, string url, Func<DateTimeOffset> now,
         Func<bool>? autorise = null, bool reprise = false)
     {
@@ -34,6 +44,7 @@ public sealed class Verrou
         _autorise = autorise ?? (() => true);
         Session = session;
         Url = url;
+        _regarderAilleurs = now() + SlotPolicy.DoneCheck;
         _exerciceRepris = reprise ? SessionStatusPolicy.ExerciseIdOf(url) : null;
     }
 
@@ -41,10 +52,46 @@ public sealed class Verrou
     public LockPause Pause { get; } = new();
     public string Url { get; }
     public string? ExerciceFini { get; private set; }
+    /// <summary>Vrai tant que la page n'a pas pu être chargée.</summary>
+    public bool PageInjoignable => _echecs > 0 && !_pageChargee;
 
     public string Libelle() => Pause.Active
         ? $"Sortie d'urgence : reprise dans {ReleaseRule.Mmss(Pause.Remaining(_now()))}"
+        : PageInjoignable ? $"Pas de connexion : nouvel essai en cours. Le verrou tient jusqu'à {Session.EndsAt.ToLocalTime():HH:mm}."
         : Session.Refused ? ReleaseRule.RefusedLabel(Session.EndsAt) : Session.ExitLabel(_now());
+
+    /// <summary>Le composant web a démarré.</summary>
+    public void ComposantPret()
+    {
+        _composant = true;
+        _rechargerA ??= _now() + ChargementMax;
+    }
+
+    /// <summary>Résultat d'un chargement. Une page injoignable ne libère jamais : on réessaie (5 s, puis jusqu'à 30 s).</summary>
+    public void PageChargee(bool reussie)
+    {
+        _composant = true;
+        _pageChargee = reussie;
+        if (reussie)
+        {
+            _echecs = 0;
+            _rechargerA = null;
+            return;
+        }
+        _echecs++;
+        _rechargerA = _now() + TimeSpan.FromSeconds(Math.Min(30, 5 * _echecs));
+    }
+
+    /// <summary>Le processus de la page s'est arrêté : à recharger.</summary>
+    public void PagePerdue() => PageChargee(false);
+
+    /// <summary>Vrai une fois quand il faut redemander la page.</summary>
+    public bool DoitRecharger()
+    {
+        if (_rechargerA is not { } quand || _now() < quand) return false;
+        _rechargerA = _now() + ChargementMax;
+        return true;
+    }
 
     public void Recevoir(MessagePage message, string? urlAffichee)
     {
@@ -67,6 +114,19 @@ public sealed class Verrou
     {
         if (!_autorise()) return Session.ReleaseAuthority();
         Pause.Tick(_now());
+        if (!_composant && _now() - Session.StartedAt >= DemarrageMax)
+        {
+            Journal.Ecrire("Le composant web n'a pas démarré : PC libéré.");
+            return Session.Abort();
+        }
+        if (_now() >= _regarderAilleurs)
+        {
+            _regarderAilleurs = _now() + SlotPolicy.DoneCheck;
+            var creneau = await Slots.GetAsync(_api, Session.Session.Id, _etat.DeviceId);
+            // Seule une fin CONFIRMÉE par le serveur libère, jamais un simple « fait » annoncé.
+            if (creneau is not null && Slots.ConfirmedDone(creneau) && creneau.DoneBy != _etat.DeviceId)
+                return Session.ReleaseFromElsewhere(SessionStatusPolicy.FinishedAt(_now(), creneau.SinceConfirmedMs), _now());
+        }
         if (_aConfirmer is { } exercice && _now() >= _prochaineVerification)
         {
             _prochaineVerification = _now() + Reessai;

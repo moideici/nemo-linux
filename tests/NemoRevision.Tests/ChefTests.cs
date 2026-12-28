@@ -7,6 +7,7 @@ using NemoPc.Core.Locking;
 using NemoPc.Core.Models;
 using NemoPc.Core.Storage;
 using NemoRevision.Seance;
+using NemoRevision.Systeme;
 using NemoRevision.Ui;
 
 namespace NemoRevision.Tests;
@@ -127,6 +128,73 @@ public sealed class ChefTests : IDisposable
             new LockSession(Creneau, _heure), Url, () => _heure);
         verrou.Recevoir(new MessagePage("resultPosted", Exercice), Url);
         Assert.Equal(attendu, await verrou.AvancerAsync());
+    }
+
+    private Verrou NouveauVerrou(Serveur serveur) => new(
+        new NemoApiClient(new HttpClient(serveur), new AppConfig("https://nemo.test", "nm_essai")),
+        new StateStore(Path.Combine(_dossier, "etat.json")), new LockSession(Creneau, _heure), Url, () => _heure);
+
+    [Fact]
+    public async Task Composant_web_qui_ne_demarre_pas_libere_le_PC()
+    {
+        var verrou = NouveauVerrou(new Serveur());
+        _heure += Verrou.DemarrageMax - TimeSpan.FromSeconds(1);
+        Assert.Equal(LockEnd.None, await verrou.AvancerAsync());
+        _heure += TimeSpan.FromSeconds(1);
+        Assert.Equal(LockEnd.Failed, await verrou.AvancerAsync());
+    }
+
+    [Fact]
+    public async Task Page_injoignable_on_reessaie_sans_liberer()
+    {
+        var verrou = NouveauVerrou(new Serveur());
+        verrou.ComposantPret();
+        verrou.PageChargee(false);
+        Assert.True(verrou.PageInjoignable);
+        Assert.False(verrou.DoitRecharger());
+        _heure += TimeSpan.FromMinutes(1);
+        Assert.Equal(LockEnd.None, await verrou.AvancerAsync());
+        Assert.True(verrou.DoitRecharger());
+        Assert.False(verrou.DoitRecharger());
+        verrou.PageChargee(true);
+        _heure += TimeSpan.FromMinutes(1);
+        Assert.False(verrou.DoitRecharger());
+    }
+
+    [Theory]
+    [InlineData(true, LockEnd.Completed)]
+    [InlineData(false, LockEnd.None)]
+    public async Task Faite_sur_un_autre_appareil_libere_si_confirmee(bool confirmee, LockEnd attendu)
+    {
+        var serveur = new Serveur
+        {
+            Repondre = _ => new { sessionId = "s1", done = true, confirmed = confirmee, sinceConfirmedMs = 1000, doneBy = "telephone" },
+        };
+        var verrou = NouveauVerrou(serveur);
+        verrou.ComposantPret();
+        _heure += NemoPc.Core.Api.SlotPolicy.DoneCheck;
+        Assert.Equal(attendu, await verrou.AvancerAsync());
+    }
+
+    [Fact]
+    public void La_securite_coupe_si_l_interface_se_tait_ou_si_le_verrou_dure_trop()
+    {
+        long t = 1000;
+        var coupures = 0;
+        var garde = new Garde(() => t, () => coupures++);
+        garde.Armer(TimeSpan.FromMinutes(30));
+        garde.Verifier();
+        Assert.Equal(0, coupures);
+        t += (long)Garde.Silence.TotalMilliseconds;
+        garde.Verifier();
+        Assert.Equal(1, coupures);
+        t += (long)TimeSpan.FromMinutes(31).TotalMilliseconds;
+        garde.Battre();
+        garde.Verifier();
+        Assert.Equal(2, coupures);
+        garde.Desarmer();
+        garde.Verifier();
+        Assert.Equal(2, coupures);
     }
 
     [Fact]

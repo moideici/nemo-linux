@@ -286,8 +286,10 @@ public sealed class Chef
             Traiter(session);
             _etat.ClearResumable();
             Journal.Ecrire($"Créneau {session.Id} : fin du verrou ({fin}).");
-            if (fin == LockEnd.Completed)
+            if (fin == LockEnd.Completed && !verrou.FinishedElsewhere)
                 await Slots.DoneAsync(_api, session.Id, _etat.DeviceId, porte.ExerciceFini);
+            else if (fin == LockEnd.Failed)
+                _ecran.Prevenir("Nemo", "Page impossible à afficher : PC libéré.");
             else if (fin == LockEnd.AuthorityLost)
                 _ecran.Prevenir("Nemo", "Verrou levé : ta séance continue.");
         }

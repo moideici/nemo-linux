@@ -30,6 +30,8 @@ public sealed class FenetreSeance : Window
     private Uri? _origine;
     private nint _display;
     private Action<string>? _finiLibre;
+    private readonly Garde _garde = new();
+    private bool _annulee;
     private string? _message;
 
     public FenetreSeance(string? serveur, string? jeton, Dossiers dossiers, bool dev)
@@ -63,11 +65,18 @@ public sealed class FenetreSeance : Window
         {
             // La fenêtre reste sur le serveur de la séance : jamais un navigateur ordinaire.
             if (e.Request is { } to && to.Scheme.StartsWith("http") && _origine is not null && to.Authority != _origine.Authority)
-                e.Cancel = true;
+                e.Cancel = _annulee = true;
         };
+        _web.AdapterCreated += (_, _) => _verrou?.ComposantPret();
+        _web.ProcessTerminated += (_, _) => _verrou?.PagePerdue();
         _web.NewWindowRequested += (_, e) => e.Handled = true;
-        _web.NavigationCompleted += async (_, _) =>
+        _web.NavigationCompleted += async (_, e) =>
         {
+            // Une navigation refusée par nous n'est pas une page injoignable.
+            if (_annulee && !e.IsSuccess) { _annulee = false; return; }
+            var chargee = e.IsSuccess && await PageDuServeurAsync();
+            _verrou?.PageChargee(chargee);
+            if (!chargee) return;
             await _web.InvokeScript(Pont.Script);
             if (_verrou is not null) await _web.InvokeScript(PageLockContract.UpdateScript(_verrou.Session.EndsAt, null));
         };
@@ -77,6 +86,17 @@ public sealed class FenetreSeance : Window
         };
         Closing += (_, e) => e.Cancel = _verrouillee;
         _timer.Tick += async (_, _) => await AvancerAsync();
+    }
+
+    /// <summary>WebKitGTK dit « réussi » même pour sa propre page d'erreur, restée sur <c>about:blank</c>.</summary>
+    private async Task<bool> PageDuServeurAsync()
+    {
+        try { return (await _web.InvokeScript("location.protocol"))?.Contains("http") == true; }
+        catch (Exception ex)
+        {
+            Journal.Ecrire("Page illisible : " + ex.Message);
+            return false;
+        }
     }
 
     public void Afficher(string url)
@@ -102,6 +122,7 @@ public sealed class FenetreSeance : Window
         Bloquer();
         Show();
         _timer.Start();
+        _garde.Armer(verrou.Session.EndsAt - DateTimeOffset.Now);
         return _fin.Task;
     }
 
@@ -147,6 +168,7 @@ public sealed class FenetreSeance : Window
 
     private async Task AvancerAsync()
     {
+        _garde.Battre();
         if (_verrou is null || _avance) return;
         _avance = true;
         try
@@ -158,6 +180,7 @@ public sealed class FenetreSeance : Window
             if (fin != LockEnd.None)
             {
                 _timer.Stop();
+                _garde.Desarmer();
                 // La page attendait la libération : on la lui annonce.
                 _ = _web.InvokeScript(PageLockContract.UpdateScript(_verrou.Session.EndsAt, DateTimeOffset.Now));
                 Liberer();
@@ -176,6 +199,7 @@ public sealed class FenetreSeance : Window
                 if (!IsActive) Activate();
                 if (!Gtk.Grabbed) Gtk.Grab();
             }
+            if (_verrou.DoitRecharger() && _origine is not null) _web.Navigate(_origine);
             _libelle.Text = _message is null ? _verrou.Libelle() : $"{_verrou.Libelle()} · {_message}";
         }
         catch (Exception ex) { Journal.Ecrire("Verrou : " + ex); }

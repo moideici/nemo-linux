@@ -48,6 +48,14 @@ serveur et le jeton de ton profil, puis coche « Démarrer Nemo avec la session 
 
 Le blocage est **le réglage du profil**, le même que sur le site et le téléphone.
 
+### EcoleDirecte
+
+EcoleDirecte refuse le serveur Nemo : c'est le PC qui lit ton compte (bouton **EcoleDirecte**) et
+envoie l'emploi du temps, les devoirs et les notes à ton serveur, comme sous Windows. Sans cette
+lecture, le planning devient « non fiable » et rien ne se verrouille tout seul. Identifiants chiffrés
+sur le PC, jamais envoyés au serveur ; question de sécurité posée à toi, un seul essai ; pause de
+12 h si EcoleDirecte refuse. Essayé avec un faux service seulement, **jamais avec un vrai compte**.
+
 ### Ce qui libère le PC
 
 - la fin de la séance **confirmée par le serveur** ;

@@ -5,6 +5,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using NemoPc.Core.Api;
+using NemoPc.Core.EcoleDirecte;
 using NemoPc.Core.Locking;
 using NemoPc.Core.Storage;
 using NemoRevision.Seance;
@@ -23,6 +24,7 @@ public sealed class Application : Avalonia.Application, IEcran
     private StateStore _etat = null!;
     private Chef? _chef;
     private AppConfig? _config;
+    private LectureEcole? _ecole;
     private IClassicDesktopStyleApplicationLifetime _bureau = null!;
 
     public override void Initialize()
@@ -42,6 +44,8 @@ public sealed class Application : Avalonia.Application, IEcran
         _accueil = new FenetreAccueil { Dev = Program.Dev, Relier = RelierAsync };
         InstallerIcone();
         _battement.Tick += async (_, _) => await Garde(() => _chef?.BattreAsync() ?? Task.CompletedTask);
+        // À part : un verrou occupe le chef jusqu'à 30 minutes, la lecture continue.
+        _battement.Tick += async (_, _) => await Garde(() => _ecole?.BattreAsync() ?? Task.CompletedTask);
         Dispatcher.UIThread.Post(async () => await Garde(DemarrerAsync));
         base.OnFrameworkInitializationCompleted();
     }
@@ -67,7 +71,12 @@ public sealed class Application : Avalonia.Application, IEcran
         if (AppConfig.PinnedServerForResume(config.ServerUrl, _etat.LoadResumable(), DateTimeOffset.Now) is { } epingle)
             config = config with { ServerUrl = epingle };
         _config = config;
-        _chef = new Chef(new NemoApiClient(_http, config), config, _etat, new PlanCache(_dossiers.Planning), this);
+        var api = new NemoApiClient(_http, config);
+        _ecole = new LectureEcole(new EdService(() => new EdClient(),
+            new EdAccountStore(_dossiers.Ecole, _cle),
+            (json, ct) => api.PushEcoleDirecteAsync(json, ct), ct => api.ForgetEcoleDirecteAsync(ct)), Prevenir);
+        _accueil.Ecole = _ecole;
+        _chef = new Chef(api, config, _etat, new PlanCache(_dossiers.Planning), this);
         _accueil.Chef = _chef;
         _accueil.Config = config;
         _battement.Start();
@@ -123,8 +132,5 @@ public sealed class Application : Avalonia.Application, IEcran
     public void Ouvrir(string url, Action<string> fini) =>
         new FenetreSeance(_config!.ServerUrl, _config.Token, _dossiers, Program.Dev).Libre(url, fini);
 
-    public void Rafraichir()
-    {
-        if (_accueil.IsVisible) _accueil.Dessiner();
-    }
+    public void Rafraichir() => _accueil.Actualiser();
 }

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using NemoPc.Core.Api;
+using NemoPc.Core.EcoleDirecte;
 using NemoPc.Core.Locking;
 using NemoPc.Core.Models;
 using NemoPc.Core.Storage;
@@ -195,6 +196,42 @@ public sealed class ChefTests : IDisposable
         garde.Desarmer();
         garde.Verifier();
         Assert.Equal(2, coupures);
+    }
+
+    [Fact]
+    public async Task EcoleDirecte_est_lue_apres_le_demarrage_et_apres_une_veille_sans_insister()
+    {
+        var store = new EdAccountStore(Path.Combine(_dossier, "ed.json"), new CleLocale(Path.Combine(_dossier, "cle")));
+        store.SaveAccount(new EdAccount("eleve", "secret", null));
+        var refus = new Refus();
+        var service = new EdService(() => new EdClient(refus, "https://faux.test/v3"), store,
+            (_, _) => Task.FromResult(new EdPushResult(true)), _ => Task.FromResult(new EdPushResult(true)), () => _heure);
+        var dit = new List<string>();
+        var lecture = new LectureEcole(service, (titre, _) => dit.Add(titre), () => _heure);
+
+        await lecture.BattreAsync();
+        Assert.Equal(0, refus.Appels);
+        _heure += TimeSpan.FromSeconds(15);
+        await lecture.BattreAsync();
+        Assert.Equal(1, refus.Appels);
+        Assert.Single(dit);
+        // Un réveil une heure plus tard : la pause qui suit un refus (403) tient toujours.
+        _heure += TimeSpan.FromHours(1);
+        await lecture.BattreAsync();
+        _heure += TimeSpan.FromSeconds(15);
+        await lecture.BattreAsync();
+        Assert.Equal(1, refus.Appels);
+        Assert.Single(dit);
+    }
+
+    private sealed class Refus : HttpMessageHandler
+    {
+        public int Appels;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Appels++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("") });
+        }
     }
 
     [Fact]

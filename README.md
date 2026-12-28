@@ -23,3 +23,52 @@ generation through the Claude or ChatGPT websites will not be ported: a Claude r
 - Validate on Omarchy and document any assumptions about Wayland, XWayland and Hyprland.
 
 See [the porting plan](docs/PORTING_PLAN.md) for the initial architecture and milestones.
+
+## L'application (`nemo-revision`)
+
+Premier palier : relier le PC, lire le planning, et ouvrir la séance à l'heure, avec ou sans
+blocage. Les règles (quand verrouiller, quand libérer) sont celles de la version Windows : le cœur
+C# est copié de `nemo-pc` dans `coeur/`.
+
+### Installer
+
+```bash
+scripts/construire-deb.sh                      # demande le SDK .NET 9
+sudo apt install ./dist/nemo-revision_*.deb
+```
+
+La CI construit aussi ce paquet (artefact `nemo-revision-deb`). Le paquet et la commande
+s'appellent `nemo-revision`, car `nemo` est le gestionnaire de fichiers de Mint.
+
+### Premier essai
+
+Lance `nemo-revision --dev` : **Ctrl+Alt+Maj+Q** lève alors le verrou, au cas où quelque chose se
+passe mal sur ton PC. Sans `--dev`, cette combinaison n'existe pas. Relie le PC avec l'adresse du
+serveur et le jeton de ton profil, puis coche « Démarrer Nemo avec la session ».
+
+Le blocage est **le réglage du profil**, le même que sur le site et le téléphone.
+
+### Ce qui libère le PC
+
+- la fin de la séance **confirmée par le serveur** ;
+- l'heure de fin du créneau (30 minutes au plus) ;
+- la sortie d'urgence : 5 minutes, deux fois par jour.
+
+### Limites
+
+- Le blocage gêne la distraction, il n'est pas inviolable : une console (Ctrl+Alt+F1), la
+  déconnexion ou l'arrêt du processus le contournent. La séance reprend au lancement suivant, dans
+  le même créneau.
+- Session **X11** (Xfce de Mint). Wayland n'est pas pris en charge.
+- Le jeton est chiffré avec une clé rangée à côté, lisible du seul compte : cela ne protège pas
+  d'un programme lancé par ce compte.
+- Pas encore là : Phiby, Jacob, les fiches, le démarrage demandé depuis le site, les réglages de la
+  version Windows.
+- Pas encore essayé sur un vrai Mint 27, avec deux écrans, ni après une mise en veille.
+
+### Développer
+
+```bash
+dotnet test tests/NemoRevision.Tests
+scripts/synchroniser-coeur.sh ../nemo-pc       # reprendre le cœur après un changement
+```

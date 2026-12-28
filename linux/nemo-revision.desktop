@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Nemo
+GenericName=Révisions
+Comment=Ouvre ta séance de révision à l'heure prévue
+Exec=nemo-revision
+Icon=nemo-revision
+Terminal=false
+Categories=Education;
+StartupWMClass=nemo-revision

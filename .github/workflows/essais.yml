@@ -1,0 +1,30 @@
+name: essais
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  essais:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - run: dotnet test tests/NemoRevision.Tests
+      - run: scripts/construire-deb.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nemo-revision-deb
+          path: dist/*.deb
+          retention-days: 14

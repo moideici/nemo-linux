@@ -1,0 +1,133 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using NemoPc.Core.Scheduling;
+using NemoPc.Core.Storage;
+using NemoRevision.Seance;
+using NemoRevision.Systeme;
+
+namespace NemoRevision.Ui;
+
+/// <summary>Planning des prochains jours, interrupteur du verrou et réglages.</summary>
+public sealed class FenetreAccueil : Window
+{
+    private static readonly CultureInfo Francais = CultureInfo.GetCultureInfo("fr-FR");
+    private readonly StackPanel _page = new() { Margin = new Thickness(24), Spacing = 10 };
+    private bool _reglages;
+
+    public FenetreAccueil()
+    {
+        Title = "Nemo";
+        Width = 560;
+        Height = 640;
+        Content = new ScrollViewer { Content = _page };
+    }
+
+    public Chef? Chef { get; set; }
+    public AppConfig? Config { get; set; }
+    public bool Dev { get; set; }
+    public bool Quitter { get; set; }
+    public Func<string, string, Task<string?>>? Relier { get; set; }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        // La fenêtre fermée, Nemo reste dans la zone de notification.
+        if (!Quitter)
+        {
+            e.Cancel = true;
+            Hide();
+        }
+        base.OnClosing(e);
+    }
+
+    private static TextBlock Texte(string texte, double taille = 14, bool gras = false) => new()
+    {
+        Text = texte, FontSize = taille, FontWeight = gras ? FontWeight.Bold : FontWeight.Normal, TextWrapping = TextWrapping.Wrap,
+    };
+
+    private static Button Bouton(string texte, Func<Task> action)
+    {
+        var bouton = new Button { Content = texte };
+        bouton.Click += async (_, _) =>
+        {
+            bouton.IsEnabled = false;
+            try { await action(); }
+            catch (Exception ex) { Journal.Ecrire($"{texte} : {ex}"); }
+            finally { bouton.IsEnabled = true; }
+        };
+        return bouton;
+    }
+
+    public void Dessiner()
+    {
+        _page.Children.Clear();
+        if (Chef is null || _reglages) DessinerReglages();
+        else DessinerPlanning(Chef);
+    }
+
+    private void DessinerReglages()
+    {
+        _page.Children.Add(Texte("Relier ce PC à Nemo", 22, true));
+        var serveur = new TextBox { Text = Config?.ServerUrl ?? AppConfig.DefaultServerUrl };
+        var jeton = new TextBox { PasswordChar = '•', PlaceholderText = "Jeton nm_… ou lien avec ?key=" };
+        var erreur = Texte("");
+        _page.Children.Add(Texte("Adresse du serveur"));
+        _page.Children.Add(serveur);
+        _page.Children.Add(Texte("Jeton de ton profil"));
+        _page.Children.Add(jeton);
+        _page.Children.Add(Bouton("Relier", async () =>
+        {
+            erreur.Text = await Relier!(serveur.Text ?? "", jeton.Text ?? "");
+            if (erreur.Text is null) { _reglages = false; Dessiner(); }
+        }));
+        _page.Children.Add(erreur);
+        if (Chef is not null) _page.Children.Add(Bouton("Retour", () => { _reglages = false; Dessiner(); return Task.CompletedTask; }));
+    }
+
+    private void DessinerPlanning(Chef chef)
+    {
+        _page.Children.Add(Texte("Nemo", 26, true));
+        if (Dev) _page.Children.Add(Texte("Mode essai : Ctrl+Alt+Maj+Q lève le verrou."));
+        if (chef.Panne is { } panne) _page.Children.Add(Texte("⚠ " + panne));
+        if (PlanReliability.Message(chef.Planning) is { } doute) _page.Children.Add(Texte("⚠ " + doute));
+
+        var prochaine = chef.Prochaine;
+        _page.Children.Add(Texte(prochaine is null
+            ? "Aucune séance prévue."
+            : $"Prochaine séance : {prochaine.StartsAt.ToLocalTime().ToString("dddd d MMMM 'à' HH:mm", Francais)}", 16, true));
+        if (chef.Proposition is { } proposee && proposee.EndsAt > DateTimeOffset.Now)
+            _page.Children.Add(Bouton("Commencer la séance", () => chef.CommencerAsync(proposee)));
+
+        var verrou = new CheckBox { Content = "Bloquer le PC pendant mes séances", IsChecked = chef.Options.LockEnabled };
+        var erreur = Texte("");
+        verrou.Click += async (_, _) =>
+        {
+            erreur.Text = await chef.RegleVerrouAsync(verrou.IsChecked == true);
+            if (erreur.Text is not null) verrou.IsChecked = chef.Options.LockEnabled;
+        };
+        _page.Children.Add(verrou);
+        _page.Children.Add(erreur);
+        var demarrage = new CheckBox { Content = "Démarrer Nemo avec la session", IsChecked = Bureau.Demarrage };
+        demarrage.Click += (_, _) => Bureau.Demarrage = demarrage.IsChecked == true;
+        _page.Children.Add(demarrage);
+
+        foreach (var jour in chef.Planning?.Days.Where(d => d.Sessions.Count > 0).Take(7) ?? [])
+        {
+            var date = DateOnly.TryParse(jour.Date, CultureInfo.InvariantCulture, out var d) ? d.ToString("dddd d MMMM", Francais) : jour.Date;
+            _page.Children.Add(Texte(date, 15, true));
+            foreach (var s in jour.Sessions.Select(SessionDuration.Bounded))
+                _page.Children.Add(Texte($"    {s.StartsAt.ToLocalTime():HH:mm} – {s.EndsAt.ToLocalTime():HH:mm}{(s.Label is { Length: > 0 } nom ? $" · {nom}" : "")}"));
+        }
+        _page.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 8,
+            Children =
+            {
+                Bouton("Actualiser", chef.RelireAsync),
+                Bouton("Réglages", () => { _reglages = true; Dessiner(); return Task.CompletedTask; }),
+            },
+        });
+    }
+}

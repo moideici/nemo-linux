@@ -45,12 +45,15 @@ public sealed class Application : Avalonia.Application, IEcran
         _cle = new CleLocale(_dossiers.Cle);
         _etat = new StateStore(_dossiers.Etat, _cle);
         // Créée ici et pas plus tôt : une fenêtre bâtie avant le thème reste sans champs ni boutons.
-        _accueil = new FenetreAccueil { Dev = Program.Dev, Relier = RelierAsync };
+        _accueil = new FenetreAccueil { Dev = Program.Dev, Relier = RelierAsync, ChoixEcole = _dossiers.ChoixEcole };
         InstallerIcone();
         _battement.Tick += async (_, _) => await Garde(() => _chef?.BattreAsync() ?? Task.CompletedTask);
         // À part : un verrou occupe le chef jusqu'à 30 minutes, la lecture continue.
         _battement.Tick += async (_, _) => await Garde(() => _ecole?.BattreAsync() ?? Task.CompletedTask);
-        _battement.Tick += async (_, _) => await Garde(ConcentrerAsync);
+        // Toutes les 5 s : le temps passé sur une application se compte finement.
+        var surveillance = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        surveillance.Tick += async (_, _) => await Garde(ConcentrerAsync);
+        surveillance.Start();
         var version = typeof(Application).Assembly.GetName().Version!.ToString(3) + "-linux";
         _synchro.Tick += async (_, _) => await Garde(() => _chef?.SynchroniserAsync(version) ?? Task.CompletedTask);
         Dispatcher.UIThread.Post(async () => await Garde(DemarrerAsync));
@@ -85,7 +88,8 @@ public sealed class Application : Avalonia.Application, IEcran
         _accueil.Ecole = _ecole;
         _chef = new Chef(api, config, _etat, new PlanCache(_dossiers.Planning), this);
         _concentration = new Concentration(api, _etat, d => Client.EnvoyerAsync(Chemins.Systeme.Prise, d),
-            () => _chef?.Verrouille == true, config.ServerUrl, Prevenir);
+            () => _chef?.Verrouille == true, config.ServerUrl, Prevenir,
+            bureau: new Bureautique(Fenetres.Lister, Fenetres.Fermer, () => File.Exists(_dossiers.ChoixEcole)));
         _chef.ConcentrationChangee += _concentration.Relire;
         _accueil.Concentration = _concentration;
         _accueil.Chef = _chef;
@@ -152,12 +156,15 @@ public sealed class Application : Avalonia.Application, IEcran
 
     public bool SeanceLibre => _libres > 0;
 
-    public void Ouvrir(string url, Action<string> fini)
+    public Task<bool> PrechargerAsync(string url) =>
+        new FenetreSeance(_config!.ServerUrl, _config.Token, _dossiers, Program.Dev).PrechargerAsync(url);
+
+    public void Ouvrir(string url, int minutes, Action<string> fini)
     {
         var fenetre = new FenetreSeance(_config!.ServerUrl, _config.Token, _dossiers, Program.Dev);
         _libres++;
         fenetre.Closed += (_, _) => _libres--;
-        fenetre.Libre(url, fini);
+        fenetre.Libre(url, minutes, fini);
     }
 
     public void Rafraichir() => _accueil.Actualiser();

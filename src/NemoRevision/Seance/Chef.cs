@@ -14,7 +14,9 @@ public interface IEcran
     /// <summary>Montre la page sous verrou ; rend la main quand le verrou tombe.</summary>
     Task<LockEnd> VerrouillerAsync(Verrou verrou);
     /// <summary>Montre la page sans verrou ; <paramref name="fini"/> reçoit l'exercice que la page dit terminé.</summary>
-    void Ouvrir(string url, Action<string> fini);
+    void Ouvrir(string url, int minutes, Action<string> fini);
+    /// <summary>Charge la page sans la montrer, pour qu'elle reste disponible hors ligne.</summary>
+    Task<bool> PrechargerAsync(string url);
     void Rafraichir();
     /// <summary>Une fenêtre de séance sans verrou est encore ouverte.</summary>
     bool SeanceLibre { get; }
@@ -41,6 +43,9 @@ public sealed class Chef
     private DateTimeOffset _planDemande;
     private (PlanSession Session, DateTimeOffset? Preavis, string? Url)? _attente;
     private bool _occupe;
+    private static readonly TimeSpan ReserveValable = TimeSpan.FromDays(7);
+    private DateTimeOffset _reserveVue;
+    private bool _enReserve;
     private readonly ConfigRevisions _revisions = new();
     private DateTimeOffset _synchro;
     private bool _enSynchro, _synchroEnPanne;
@@ -146,7 +151,57 @@ public sealed class Chef
                 break;
         }
         await PreparerAsync();
+        await ReserverAsync();
     }
+
+    /// <summary>
+    /// Une séance de secours de 20 minutes, gardée pour le jour où rien d'autre n'est prêt. Demandée au
+    /// serveur sans IA (notions à revoir) : ce PC ne génère rien.
+    /// </summary>
+    public async Task ReserverAsync()
+    {
+        if (_enReserve || _now() - _reserveVue < TimeSpan.FromHours(1)) return;
+        _enReserve = true;
+        _reserveVue = _now();
+        try
+        {
+            var reserve = _etat.LoadReserveExercise();
+            var jouee = await JoueeAsync(reserve);
+            var etape = ReservePolicy.Next(reserve, jouee, _now());
+            if (etape == ReserveStep.Keep) return;
+            if (etape == ReserveStep.Fetch)
+            {
+                try
+                {
+                    var recue = await _api.StartSessionAsync(20, noAi: true);
+                    if (recue.Kind == "none" || string.IsNullOrEmpty(recue.ExerciseUrl))
+                    {
+                        if (jouee || reserve is not { Cached: false }) return;
+                    }
+                    else
+                    {
+                        reserve = new ReserveExercise(recue.ExerciseUrl, _now(), Cached: false);
+                        _etat.SaveReserveExercise(reserve);
+                    }
+                }
+                catch (NemoApiException ex)
+                {
+                    Journal.Ecrire("Réserve non rafraîchie : " + ex.Message);
+                    return;
+                }
+            }
+            if (reserve is not null && await _ecran.PrechargerAsync(reserve.ExerciseUrl))
+            {
+                _etat.SaveReserveExercise(reserve with { Cached = true });
+                Journal.Ecrire("Séance de réserve prête hors ligne.");
+            }
+        }
+        finally { _enReserve = false; }
+    }
+
+    private async Task<bool> JoueeAsync(ReserveExercise? reserve) =>
+        SessionStatusPolicy.ExerciseIdOf(reserve?.ExerciseUrl) is { } id
+        && (await SessionStatuses.GetAsync(_api, id))?.SinceCompletedMs is not null;
 
     /// <summary>La séance du prochain créneau, demandée d'avance au serveur (la routine l'écrit).</summary>
     private async Task PreparerAsync()
@@ -176,7 +231,10 @@ public sealed class Chef
             try { inachevee = await _api.GetUnfinishedSessionUrlAsync(); }
             catch (NemoApiException ex) { Journal.Ecrire("Séance inachevée non lue : " + ex.Message); }
         }
-        return (LockGate.Playable(reprise, creneau, prete, inachevee, null, false, _now(), TimeSpan.Zero), false);
+        var reserve = _etat.LoadReserveExercise();
+        var rien = reprise is null && creneau is null && prete is null && inachevee is null;
+        var jouee = rien && await JoueeAsync(reserve);
+        return (LockGate.Playable(reprise, creneau, prete, inachevee, reserve, jouee, _now(), ReserveValable), false);
     }
 
     private async Task AttendreAsync()
@@ -434,7 +492,7 @@ public sealed class Chef
         Journal.Ecrire($"Créneau {session.Id} : {pourquoi} — séance sans verrou.");
         Traiter(session);
         _etat.ClearResumable();
-        _ecran.Ouvrir(url, exercice => _ = TerminerLibreAsync(session.Id, exercice));
+        _ecran.Ouvrir(url, SessionDuration.Bounded(session).Minutes, exercice => _ = TerminerLibreAsync(session.Id, exercice));
     }
 
     /// <summary>Séance libre finie et confirmée : faite ici vaut faite sur les autres appareils.</summary>

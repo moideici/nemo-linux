@@ -31,6 +31,7 @@ public sealed class FenetreAccueil : Window
 
     public Chef? Chef { get; set; }
     public Concentration? Concentration { get; set; }
+    public string ChoixEcole { get; set; } = "";
 
     public LectureEcole? Ecole
     {
@@ -181,6 +182,13 @@ public sealed class FenetreAccueil : Window
         var demarrage = new CheckBox { Content = "Démarrer Nemo avec la session", IsChecked = Bureau.Demarrage };
         demarrage.Click += (_, _) => Bureau.Demarrage = demarrage.IsChecked == true;
         _page.Children.Add(demarrage);
+        var ecole = new CheckBox { Content = "Mode école : fermer les applications hors liste", IsChecked = File.Exists(ChoixEcole) };
+        ecole.Click += (_, _) =>
+        {
+            if (ecole.IsChecked == true) File.WriteAllText(ChoixEcole, "");
+            else File.Delete(ChoixEcole);
+        };
+        _page.Children.Add(ecole);
 
         _page.Children.Add(new StackPanel
         {

@@ -46,7 +46,9 @@ public sealed class ChefTests : IDisposable
         public LockEnd Fin = LockEnd.Completed;
         public void Prevenir(string titre, string texte) => Vu.Add("préavis " + titre);
         public Task<LockEnd> VerrouillerAsync(Verrou verrou) { Vu.Add("verrou " + verrou.Url); return Task.FromResult(Fin); }
-        public void Ouvrir(string url, Action<string> fini) => Vu.Add("libre " + url);
+        public void Ouvrir(string url, int minutes, Action<string> fini) => Vu.Add("libre " + url);
+        public bool Precharge = true;
+        public Task<bool> PrechargerAsync(string url) { Vu.Add("réserve " + url); return Task.FromResult(Precharge); }
         public void Rafraichir() { }
         public bool SeanceLibre { get; set; }
     }
@@ -360,6 +362,67 @@ public sealed class ChefTests : IDisposable
         _heure += TimeSpan.FromHours(2);
         await mode.BattreAsync();
         Assert.Equal("", envois[^1]);
+    }
+
+    [Fact]
+    public async Task La_reserve_est_gardee_une_fois_chargee_et_sert_quand_rien_d_autre_n_est_pret()
+    {
+        var (chef, serveur, ecran, etat) = Monter(false, new { sessionId = "s1", role = "waiter", done = false });
+        var avant = serveur.Repondre;
+        serveur.Repondre = chemin => chemin == "/api/plan/start" ? new { kind = "session", exerciseUrl = Url } : avant(chemin);
+        await chef.ReserverAsync();
+        Assert.True(etat.LoadReserveExercise()!.Cached);
+        Assert.Contains("réserve " + Url, ecran.Vu);
+        serveur.Repondre = _ => null; // hors ligne
+        Assert.Null(await chef.ReviserAsync());
+        Assert.Contains("libre " + Url, ecran.Vu);
+    }
+
+    [Fact]
+    public async Task Une_limite_atteinte_ferme_l_application_et_bloque_le_site()
+    {
+        var serveur = new Serveur
+        {
+            Repondre = chemin => chemin == "/api/focus/config" ? new
+            {
+                limits = new[]
+                {
+                    new { id = "a", kind = "app", label = "Jeu", value = "jeu.exe", minutes = 1 },
+                    new { id = "s", kind = "site", label = "Video", value = "youtube.com", minutes = 1 },
+                },
+            } : null,
+        };
+        var fenetres = new List<FenetreOuverte>
+        {
+            new(1, 10, "Jeu", ["jeu"], false),
+            new(2, 11, "Un clip - YouTube - Navigateur", ["firefox"], true),
+        };
+        var fermees = new List<nint>();
+        var envois = new List<string>();
+        var mode = new Concentration(new NemoApiClient(new HttpClient(serveur), new AppConfig("https://nemo.test", "nm_essai")),
+            new StateStore(Path.Combine(_dossier, "etat.json")),
+            d => { envois.Add(string.Join(",", d)); return Task.FromResult(true); }, () => false, "https://nemo.test", (_, _) => { }, () => _heure,
+            new Bureautique(() => fenetres, f => fermees.Add(f.Id), () => false));
+        for (var i = 0; i < 15; i++)
+        {
+            await mode.BattreAsync();
+            _heure += TimeSpan.FromSeconds(5);
+        }
+        Assert.Contains((nint)1, fermees);
+        Assert.DoesNotContain((nint)2, fermees);
+        Assert.Contains("youtube.com", envois[^1]);
+    }
+
+    [Fact]
+    public void Mode_ecole_ne_touche_ni_au_bureau_ni_a_la_liste_et_rien_si_la_liste_est_vide()
+    {
+        var fenetres = new List<FenetreOuverte>
+        {
+            new(1, 1, "", ["xfce4-panel"], false), new(2, 2, "", ["Navigator", "firefox"], false),
+            new(3, 3, "", ["jeu"], false), new(4, 4, "", ["nemo-revision"], false),
+        };
+        Assert.Equal([(nint)3], Applications.HorsListe(fenetres, ["firefox.exe"]).Select(f => f.Id));
+        Assert.Empty(Applications.HorsListe(fenetres, []));
     }
 
     [Fact]

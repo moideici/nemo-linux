@@ -1,0 +1,23 @@
+[Unit]
+Description=Nemo : blocage des sites pendant le mode concentration
+
+[Service]
+ExecStart=/usr/lib/nemo-revision/nemo-revision --blocage
+Restart=on-failure
+RuntimeDirectory=nemo-revision
+RuntimeDirectoryMode=0755
+# Le moins de droits possible : il n'écrit que sous /etc et ne parle pas au réseau.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

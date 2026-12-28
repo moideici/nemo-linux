@@ -9,7 +9,7 @@
     <!-- « nemo » est le gestionnaire de fichiers de Mint. -->
     <AssemblyName>nemo-revision</AssemblyName>
     <RootNamespace>NemoRevision</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

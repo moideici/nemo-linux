@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+# Le seul compte dont le service acceptera les demandes : celui qui installe.
+if [ ! -s /etc/nemo-revision/blocage.uid ]; then
+    uid=${SUDO_UID:-${PKEXEC_UID:-1000}}
+    mkdir -p /etc/nemo-revision
+    echo "$uid" > /etc/nemo-revision/blocage.uid
+fi
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl enable nemo-revision-blocage.service
+    systemctl restart nemo-revision-blocage.service
+fi

@@ -62,6 +62,23 @@ Le site voit ce PC (« connecté »), l'interrupteur et la pause s'appliquent en
 « Commencer sur le PC » ouvre la séance, avec ou sans blocage. Il faut qu'une séance soit prête côté
 serveur (la routine l'écrit) : ce PC n'en génère aucune.
 
+### Concentration (blocage des sites)
+
+Pendant les créneaux « maison » réglés sur la page Concentration du site, les sites de la liste sont
+bloqués. Il faut le **second paquet**, qui installe un petit service **administrateur** :
+
+```bash
+sudo apt install ./dist/nemo-revision-blocage_*.deb
+```
+
+Il n'obéit qu'au compte qui l'a installé, n'écrit qu'un bloc marqué dans `/etc/hosts` (avec des
+domaines vérifiés) et coupe le DNS chiffré des navigateurs tant qu'il bloque. Le blocage se retire
+tout seul après 10 minutes sans nouvelles de l'application, à l'arrêt du service ou à la
+désinstallation (`sudo apt remove nemo-revision-blocage`). Pause d'urgence : 5 minutes, comptée avec
+les sorties d'urgence. Un Firefox qui a déjà un fichier de stratégies n'est pas modifié.
+
+Pas repris de Windows : le mode « école » (fermer les applications) et les limites de temps par jour.
+
 ### Ce qui libère le PC
 
 - la fin de la séance **confirmée par le serveur** ;

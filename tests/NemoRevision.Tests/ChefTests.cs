@@ -7,6 +7,7 @@ using NemoPc.Core.EcoleDirecte;
 using NemoPc.Core.Locking;
 using NemoPc.Core.Models;
 using NemoPc.Core.Storage;
+using NemoRevision.Blocage;
 using NemoRevision.Seance;
 using NemoRevision.Systeme;
 using NemoRevision.Ui;
@@ -283,6 +284,82 @@ public sealed class ChefTests : IDisposable
         Assert.Null(await chef.ReviserAsync());
         Assert.Equal(["libre " + Url], ecran.Vu);
         Assert.DoesNotContain(serveur.Appels, a => a.Contains("/api/lock/"));
+    }
+
+    [Fact]
+    public void Le_service_n_ecrit_que_des_domaines_valides_et_rend_le_fichier_tel_quel()
+    {
+        var hosts = Path.Combine(_dossier, "hosts");
+        File.WriteAllText(hosts, "127.0.0.1 localhost\n");
+        var service = new Service(new Chemins(hosts, Path.Combine(_dossier, "s"), _dossier), 1000);
+        var firefox = Path.Combine(_dossier, "firefox/policies/policies.json");
+
+        service.Appliquer(["youtube.com"]);
+        Assert.Contains("127.0.0.1 youtube.com", File.ReadAllLines(hosts));
+        Assert.Contains("::1 youtube.com", File.ReadAllLines(hosts));
+        Assert.True(File.Exists(firefox));
+        service.Appliquer([]);
+        Assert.Equal(["127.0.0.1 localhost"], File.ReadAllLines(hosts));
+        Assert.False(File.Exists(firefox));
+
+        File.WriteAllText(firefox, "{\"policies\":{}}");
+        service.Appliquer(["youtube.com"]);
+        Assert.Equal("{\"policies\":{}}", File.ReadAllText(firefox));
+    }
+
+    [Fact]
+    public async Task Le_service_repond_sur_sa_prise_et_debloque_en_s_arretant()
+    {
+        var hosts = Path.Combine(_dossier, "hosts");
+        File.WriteAllText(hosts, "127.0.0.1 localhost\n");
+        var prise = Path.Combine(_dossier, "s");
+        var moi = uint.Parse(File.ReadAllLines("/proc/self/status").Single(l => l.StartsWith("Uid:")).Split('\t')[1]);
+        using var arret = new CancellationTokenSource();
+        var service = new Service(new Chemins(hosts, prise, _dossier), moi).TournerAsync(arret.Token);
+        for (var i = 0; i < 100 && !File.Exists(prise); i++) await Task.Delay(20);
+
+        Assert.True(await Client.EnvoyerAsync(prise, ["youtube.com", "pas un domaine", "x\n10.0.0.1 banque.fr"]));
+        Assert.Contains("127.0.0.1 youtube.com", File.ReadAllLines(hosts));
+        Assert.DoesNotContain(File.ReadAllLines(hosts), l => l.Contains("10.0.0.1"));
+        arret.Cancel();
+        await service;
+        Assert.Equal(["127.0.0.1 localhost"], File.ReadAllLines(hosts));
+        Assert.False(await Client.EnvoyerAsync(prise, []));
+    }
+
+    [Fact]
+    public async Task Concentration_bloque_dans_son_creneau_sauf_en_verrou_et_en_pause()
+    {
+        var serveur = new Serveur
+        {
+            Repondre = chemin => chemin == "/api/focus/config" ? new
+            {
+                rules = new { exclusion = new[] { new { value = "youtube.com" }, new { value = "nemo.test" } }, inclusion = Array.Empty<object>() },
+                zones = new[] { new { mode = "exclusion", days = new[] { 1 }, start = "17:00", end = "19:00" } },
+            } : chemin == "/api/emergency/use" ? new { granted = true, remaining = 1, minutes = 5 } : null,
+        };
+        var envois = new List<string>();
+        var verrouille = false;
+        var mode = new Concentration(new NemoApiClient(new HttpClient(serveur), new AppConfig("https://nemo.test", "nm_essai")),
+            new StateStore(Path.Combine(_dossier, "etat.json")),
+            d => { envois.Add(string.Join(",", d)); return Task.FromResult(true); }, () => verrouille, "https://nemo.test", (_, _) => { }, () => _heure);
+
+        await mode.BattreAsync();
+        Assert.Contains("youtube.com", envois[^1]);
+        Assert.DoesNotContain("nemo.test", envois[^1]);
+        verrouille = true;
+        await mode.BattreAsync();
+        Assert.Equal("", envois[^1]);
+        verrouille = false;
+        await mode.BattreAsync();
+        Assert.Null(await mode.PauseAsync());
+        Assert.Equal("", envois[^1]);
+        _heure += TimeSpan.FromMinutes(6);
+        await mode.BattreAsync();
+        Assert.Contains("youtube.com", envois[^1]);
+        _heure += TimeSpan.FromHours(2);
+        await mode.BattreAsync();
+        Assert.Equal("", envois[^1]);
     }
 
     [Fact]

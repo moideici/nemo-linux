@@ -34,3 +34,22 @@ FIN
 
 mkdir -p dist
 dpkg-deb --root-owner-group --build "$racine" "dist/nemo-revision_${version}_amd64.deb"
+
+# Le service de blocage des sites : à part, car il tourne avec les droits administrateur.
+blocage=$(mktemp -d)
+trap 'rm -rf "$racine" "$blocage"' EXIT
+chmod 755 "$blocage"
+install -Dm644 -t "$blocage/usr/lib/systemd/system" linux/blocage/nemo-revision-blocage.service
+install -Dm755 -t "$blocage/DEBIAN" linux/blocage/postinst linux/blocage/prerm
+cat > "$blocage/DEBIAN/control" <<FIN
+Package: nemo-revision-blocage
+Version: $version
+Architecture: all
+Maintainer: moideici
+Section: education
+Priority: optional
+Depends: nemo-revision (= $version)
+Description: Blocage des sites pendant le mode concentration de Nemo
+ Installe un service administrateur qui écrit la liste des sites bloqués dans /etc/hosts.
+FIN
+dpkg-deb --root-owner-group --build "$blocage" "dist/nemo-revision-blocage_${version}_all.deb"

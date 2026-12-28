@@ -30,6 +30,7 @@ public sealed class FenetreAccueil : Window
     }
 
     public Chef? Chef { get; set; }
+    public Concentration? Concentration { get; set; }
 
     public LectureEcole? Ecole
     {
@@ -148,6 +149,21 @@ public sealed class FenetreAccueil : Window
             : $"Prochaine séance : {prochaine.StartsAt.ToLocalTime().ToString("dddd d MMMM 'à' HH:mm", Francais)}", 16, true));
         if (chef.Proposition is { } proposee && proposee.EndsAt > DateTimeOffset.Now)
             _page.Children.Add(Bouton("Commencer la séance", () => chef.CommencerAsync(proposee)));
+
+        if (Concentration is { Etat: { } etat } concentration)
+        {
+            _page.Children.Add(Texte(etat, 14, true));
+            if (concentration.Active && !concentration.EnPause)
+            {
+                var refus = Texte("");
+                _page.Children.Add(Bouton("Pause de 5 minutes", async () =>
+                {
+                    refus.Text = await concentration.PauseAsync();
+                    if (refus.Text is null) Dessiner();
+                }));
+                _page.Children.Add(refus);
+            }
+        }
 
         var info = Texte("");
         _page.Children.Add(Bouton("Réviser maintenant (sans blocage)", async () => info.Text = await chef.ReviserAsync()));

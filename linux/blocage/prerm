@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+# L'arrêt du service retire le blocage.
+if [ -d /run/systemd/system ]; then
+    systemctl disable --now nemo-revision-blocage.service || true
+fi

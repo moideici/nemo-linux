@@ -8,6 +8,7 @@ using NemoPc.Core.Api;
 using NemoPc.Core.EcoleDirecte;
 using NemoPc.Core.Locking;
 using NemoPc.Core.Storage;
+using NemoRevision.Blocage;
 using NemoRevision.Seance;
 using NemoRevision.Systeme;
 using NemoRevision.Ui;
@@ -27,6 +28,7 @@ public sealed class Application : Avalonia.Application, IEcran
     private Chef? _chef;
     private AppConfig? _config;
     private LectureEcole? _ecole;
+    private Concentration? _concentration;
     private IClassicDesktopStyleApplicationLifetime _bureau = null!;
 
     public override void Initialize()
@@ -48,6 +50,7 @@ public sealed class Application : Avalonia.Application, IEcran
         _battement.Tick += async (_, _) => await Garde(() => _chef?.BattreAsync() ?? Task.CompletedTask);
         // À part : un verrou occupe le chef jusqu'à 30 minutes, la lecture continue.
         _battement.Tick += async (_, _) => await Garde(() => _ecole?.BattreAsync() ?? Task.CompletedTask);
+        _battement.Tick += async (_, _) => await Garde(ConcentrerAsync);
         var version = typeof(Application).Assembly.GetName().Version!.ToString(3) + "-linux";
         _synchro.Tick += async (_, _) => await Garde(() => _chef?.SynchroniserAsync(version) ?? Task.CompletedTask);
         Dispatcher.UIThread.Post(async () => await Garde(DemarrerAsync));
@@ -81,6 +84,10 @@ public sealed class Application : Avalonia.Application, IEcran
             (json, ct) => api.PushEcoleDirecteAsync(json, ct), ct => api.ForgetEcoleDirecteAsync(ct)), Prevenir);
         _accueil.Ecole = _ecole;
         _chef = new Chef(api, config, _etat, new PlanCache(_dossiers.Planning), this);
+        _concentration = new Concentration(api, _etat, d => Client.EnvoyerAsync(Chemins.Systeme.Prise, d),
+            () => _chef?.Verrouille == true, config.ServerUrl, Prevenir);
+        _chef.ConcentrationChangee += _concentration.Relire;
+        _accueil.Concentration = _concentration;
         _accueil.Chef = _chef;
         _accueil.Config = config;
         _battement.Start();
@@ -105,6 +112,14 @@ public sealed class Application : Avalonia.Application, IEcran
         return null;
     }
 
+    private async Task ConcentrerAsync()
+    {
+        if (_concentration is not { } c) return;
+        var avant = c.Etat;
+        await c.BattreAsync();
+        if (avant != c.Etat) _accueil.Actualiser();
+    }
+
     private void InstallerIcone()
     {
         var ouvrir = new NativeMenuItem("Ouvrir Nemo");
@@ -114,7 +129,8 @@ public sealed class Application : Avalonia.Application, IEcran
         {
             if (_chef?.Verrouille == true) return;
             _accueil.Quitter = true;
-            _bureau.Shutdown();
+            // Sans application, pas de blocage : le service l'apprend tout de suite.
+            _ = Client.EnvoyerAsync(Chemins.Systeme.Prise, []).ContinueWith(_ => Dispatcher.UIThread.Post(() => _bureau.Shutdown()));
         };
         using var image = typeof(Application).Assembly.GetManifestResourceStream("NemoRevision.icone.png")!;
         var icone = new TrayIcon { Icon = new WindowIcon(new Bitmap(image)), ToolTipText = "Nemo", Menu = new NativeMenu { ouvrir, quitter } };

@@ -339,7 +339,9 @@ public sealed class Chef
             }
             // Pas attendue : un verrou demandé dure des minutes, la présence doit continuer.
             if (reponse.Request is { } demande) Demande = RepondreAsync(demande);
-            if (_revisions.Observe(reponse.PlanRev, reponse.FocusRev).PlanChanged) await RelireAsync();
+            var (planChange, focusChange) = _revisions.Observe(reponse.PlanRev, reponse.FocusRev);
+            if (focusChange) ConcentrationChangee?.Invoke();
+            if (planChange) await RelireAsync();
         }
         catch (NemoApiException ex)
         {
@@ -348,6 +350,8 @@ public sealed class Chef
         }
         finally { _enSynchro = false; }
     }
+
+    public event Action? ConcentrationChangee;
 
     /// <summary>La demande du site en cours de traitement (les essais l'attendent).</summary>
     public Task Demande { get; private set; } = Task.CompletedTask;

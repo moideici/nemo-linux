@@ -15,6 +15,8 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Le service administrateur : pas de dossier personnel, pas d'interface.
+        if (args is ["--blocage"]) return Blocage.Service.LancerAsync().GetAwaiter().GetResult();
         Fond = args.Contains("--fond");
         Dev = args.Contains("--dev");
         Dossiers = new Dossiers();
